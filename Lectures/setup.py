@@ -27,9 +27,11 @@ os.environ['PYTHONHASHSEED'] = '0'
 
 # Force PyTorch to use CPU instead of MPS (Mac GPU) or CUDA
 # This must happen BEFORE importing Keras, which checks for available devices
+from functools import lru_cache
+
 import torch
 
-torch.backends.mps.is_available = lambda: False
+torch.backends.mps.is_available = lru_cache(lambda: False)
 torch.backends.mps.is_built = lambda: False
 
 # Set PyTorch to deterministic mode for reproducible builds
