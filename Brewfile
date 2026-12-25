@@ -7,6 +7,8 @@
 
 brew "graphviz"     # diagram rendering
 brew "poppler"      # slide overview thumbnails in scripts/slide_thumbnails.py
+brew "hdf5"         # building h5py, which has no Python 3.15 wheels yet
+brew "pkgconf"      # building h5py
 
 # A LaTeX distribution is required too. The lightweight cross-platform route is
 # `quarto install tinytex` (see README.md). Uncomment the next line instead if
