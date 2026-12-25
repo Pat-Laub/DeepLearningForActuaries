@@ -1,0 +1,884 @@
+/*-- scss:defaults --*/
+
+// Styling for annotate.js: the ink layers, the tool panel, and the corner
+// buttons in reveal's bottom-left row. Loaded as a
+// theme layer rather than a plugin stylesheet because it needs the deck's own
+// $mainColor and $link-color.
+//
+// Every size below is in authored page units -- the stage is scaled to the
+// window as one rectangle, so a length meant for a browser-sized page comes out
+// at a fraction of everything beside it.
+
+$ink-accent: #2668c7 !default;
+// The ring on the tool in hand, for the tools that draw in no colour of their
+// own. The ones that do -- pen, highlighter, eraser -- set `--ink-ring`.
+$ink-ring: #9b9790 !default;
+$ink-panel-width: 180px !default;
+// The buttons in the options tray and the rows under the rail.
+$ink-button-size: 102px !default;
+// The rail is aimed at with a thumb mid-lecture, so it gets bigger targets than
+// the tray: as wide as the rail leaves room for, and as long as sharing out
+// $ink-panel-length between them makes them -- never less than square.
+$ink-rail-button-width: 150px !default;
+$ink-rail-icon: 76px !default;
+// How long the rail is, as a share of the stage's shorter side, whichever way it
+// lies: turned along the top or bottom it keeps the length and the buttons it
+// had standing up. Not all of it: the ends of a side are left for whatever the
+// slide keeps there.
+$ink-panel-length: 0.75 !default;
+// The handle the rail is dragged by, across its length.
+$ink-grip-size: 84px !default;
+// How far the rail keeps from the stage's edges, and the gap between the rail
+// and whatever opens beside it.
+$ink-dock-margin: 24px !default;
+// Matches the icon the stage draws in the corner row the pen joins.
+$ink-launcher-icon: 120px !default;
+
+/*-- scss:rules --*/
+
+// The ink lives inside `.reveal .slides`, so reveal's slide transform scales it
+// and stored strokes stay in slide coordinates. There are two layers, because
+// reveal puts the current slide's content at `z-index: 11` and the two tools
+// want opposite sides of it:
+//
+//   * the pen sits above everything;
+//   * the highlighter goes just below the pen and multiplies with the slide, so
+//     text keeps its own colour rather than being washed out by a 40% overlay.
+//     Blending has to be set on the layer, not on its paths: `z-index` makes
+//     each layer a stacking context, which would leave a path with nothing but
+//     its sibling strokes to blend with. Layer-wide opacity also stops
+//     overlapping highlighter strokes from compounding into dark blotches.
+//
+// Neither layer takes any input; `.ink-surface` below does that for both.
+.deck-stage > .ink-layer {
+  position: absolute;
+  // The layer fills the stage. There is no letterbox to cover any more: the
+  // stage is the whole authored page and it is what gets scaled to the window,
+  // so a stroke started anywhere on screen is already over the layer.
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 13;
+
+  &.ink-highlighter {
+    z-index: 12;
+    opacity: 0.4;
+    mix-blend-mode: multiply;
+  }
+
+  &.ink-text {
+    text {
+      font-family: system-ui, sans-serif;
+      font-weight: 400;
+      paint-order: stroke;
+      stroke: rgba(255, 255, 255, 0.75);
+      stroke-width: 1px;
+      stroke-linejoin: round;
+    }
+  }
+
+  // Ink that is about to go — passed over by the eraser, or crossed by a
+  // scribble — shown faded until the tool is lifted and it actually goes.
+  .ink-fading {
+    opacity: 0.3;
+  }
+}
+
+// A local writing aid, deliberately separate from the annotation model. In a
+// multiplexed deck the presenter can create this view without sending anything
+// to audience clients.
+.deck-stage .ink-guide {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 11;
+  color: rgba(38, 104, 199, 0.2);
+
+  path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+  }
+
+  &.ink-rules-hidden {
+    display: none;
+  }
+}
+
+.deck-stage .ink-laser {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 15;
+
+  path {
+    fill: currentColor;
+  }
+}
+
+.deck-stage .ink-selection-layer {
+  position: absolute;
+  // Same box as the ink layers: it shares their viewBox, so anything else
+  // scales and shifts the lasso away from the pointer that drew it.
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 14;
+
+  &.ink-hidden {
+    display: none;
+  }
+
+  .ink-lasso {
+    fill: rgba(38, 104, 199, 0.08);
+    stroke: $ink-accent;
+    stroke-width: 2;
+    stroke-dasharray: 7 5;
+  }
+
+  .ink-selection-box {
+    fill: none;
+    stroke: $ink-accent;
+    stroke-width: 1.5;
+    stroke-dasharray: 7 5;
+  }
+
+  .ink-resize-handle {
+    fill: #fff;
+    stroke: $ink-accent;
+    stroke-width: 2;
+  }
+}
+
+.deck-stage > .ink-layer .ink-selected {
+  filter: drop-shadow(0 0 3px rgba(38, 104, 199, 0.9));
+}
+
+// Overview is a grid of real slide sections, so each page gets its own compact
+// SVG copies. They inherit reveal's scale/position for that section and never
+// take input. The current ruled-guide preference is previewed on every page.
+.reveal .ink-overview-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 13;
+
+  &.ink-overview-highlighter {
+    z-index: 12;
+    opacity: 0.4;
+    // No `mix-blend-mode` here, unlike the live layer: blending an element
+    // inside reveal's transformed overview costs a buffer the size of the
+    // whole authored page, per slide, and at this size it does not show.
+  }
+
+  &.ink-overview-rules {
+    z-index: 11;
+
+    path {
+      fill: none;
+      stroke: rgba(38, 104, 199, 0.2);
+      stroke-width: 1.5;
+    }
+  }
+}
+
+// What the pen, the highlighter and the eraser are all actually drawn on: one
+// box over the whole deck, a sibling of `.slides` rather than a child of it
+// (see build() in annotate.js for why). It only takes the pointer while a tool
+// is out, so the slide's own links stay clickable.
+//
+// `touch-action` is the whole point of it: without it the browser claims a
+// stylus or finger drag for scrolling and the stroke never happens. The
+// selection properties are the same idea for a pen on iPadOS, which otherwise
+// reads a drag over text as selecting it.
+//
+// The z-index is the scribble deck's: above `.slides`, which reveal puts at 1,
+// and below the arrows and the tool panel, so both stay usable with a tool in
+// hand.
+.deck-stage > .ink-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+
+  // No cursor by default, and a crosshair only once a mouse has moved across
+  // the slide: see hover() in annotate.js, and the Apple Pencil over Sidecar
+  // that the two of them are for.
+  &.drawing {
+    pointer-events: auto;
+    cursor: none;
+  }
+
+  &.drawing.ink-hover {
+    cursor: crosshair;
+  }
+
+  &.drawing.ink-text-mode,
+  &.drawing.ink-text-mode.ink-hover {
+    cursor: text;
+  }
+
+  &.drawing.ink-text-mode.ink-text-target {
+    cursor: grab;
+  }
+
+  &.drawing.ink-text-mode.ink-text-dragging {
+    cursor: grabbing;
+  }
+}
+
+// The only live HTML in a text annotation. It is fixed to the rendered slide
+// rectangle while editing, then replaced by inert SVG text on commit.
+.ink-text-editor {
+  position: fixed;
+  z-index: 60;
+  box-sizing: border-box;
+  margin: 0;
+  border: 2px solid rgba(38, 104, 199, 0.8);
+  border-radius: 6px;
+  outline: 0;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  resize: none;
+  overflow: hidden;
+  font-family: system-ui, sans-serif;
+  font-weight: 400;
+}
+
+.deck-stage > .ink-panel {
+  // Absolute inside the stage, not fixed: the stage's transform would be the
+  // containing block for `fixed` regardless, so say what is meant. Offsets are
+  // authored page units and scale with everything else.
+  //
+  // Where on the stage it sits is set inline by placePanel() in annotate.js:
+  // the deck's `dock` option says where it starts, and its grip moves it.
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 45;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  width: $ink-panel-width;
+  min-height: calc(#{$ink-panel-length} * var(--ink-stage-side, 100%));
+  max-height: calc(100% - #{2 * $ink-dock-margin});
+  padding: 0 0 15px;
+  // A thumb that rolls a little while it taps would otherwise be read as the
+  // start of a pan, and a cancelled pan leaves no click: the tool the tap was
+  // for is never chosen. Nothing on the rail scrolls, so refuse the gesture.
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  border-radius: 36px;
+  background: var(--ink-panel-bg, #fff);
+  box-shadow: 0 6px 36px rgba(0, 0, 0, 0.25);
+
+  &.active {
+    display: flex;
+  }
+
+  > hr {
+    flex: none;
+    width: 84px;
+    height: 3px;
+    margin: 12px 0;
+    border: 0;
+    background: var(--ink-panel-rule, rgba(0, 0, 0, 0.15));
+  }
+
+  // Along the top or the bottom: the same rail, lying down.
+  &.ink-across {
+    flex-direction: row;
+    width: auto;
+    height: $ink-panel-width;
+    min-width: calc(#{$ink-panel-length} * var(--ink-stage-side, 100%));
+    max-width: calc(100% - #{2 * $ink-dock-margin});
+    min-height: 0;
+    padding: 0 15px 0 0;
+
+    > hr {
+      width: 3px;
+      height: 84px;
+      margin: 0 12px;
+    }
+  }
+}
+
+// What the rail is moved by. It takes the pointer itself (see dragPanel() in
+// annotate.js), so a drag here is never ink and never a tap on a tool.
+.deck-stage > .ink-panel > .ink-grip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: $ink-grip-size;
+  cursor: grab;
+  touch-action: none;
+
+  &::before {
+    content: "";
+    width: 66px;
+    height: 12px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.3);
+  }
+}
+
+.deck-stage > .ink-panel.ink-dragging > .ink-grip {
+  cursor: grabbing;
+}
+
+.deck-stage > .ink-panel.ink-across > .ink-grip {
+  width: $ink-grip-size;
+  height: 100%;
+
+  &::before {
+    width: 12px;
+    height: 66px;
+  }
+}
+
+// Folded by a tap on the grip: the grip, to move it and to open it again, and
+// the tool in hand, to show what a stroke will be.
+.deck-stage > .ink-panel.ink-collapsed {
+  min-height: 0;
+  min-width: 0;
+
+  > :not(.ink-grip):not([data-tool].active) {
+    display: none !important;
+  }
+}
+
+.deck-stage .ink-delay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 9px;
+
+  .ink-delay {
+    flex: 1;
+    height: 80px;
+  }
+}
+
+.deck-stage .ink-btn,
+.deck-stage .ink-swatch,
+.deck-stage .ink-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: $ink-button-size;
+  height: $ink-button-size;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--ink-panel-fg, #{$mainColor});
+  cursor: pointer;
+  -webkit-appearance: none;
+
+  &:hover {
+    background: var(--ink-panel-hover, rgba(0, 0, 0, 0.07));
+  }
+
+  svg {
+    width: 60px;
+    height: 60px;
+  }
+}
+
+// The rail's own buttons, sized for a thumb. They share out whatever height the
+// panel has beyond their square minimum, so a taller stage gives each of them a
+// taller target rather than leaving a gap at the ends. The rows in the tray and
+// the selection actions are not children of the rail and keep the plain size.
+.deck-stage > .ink-panel > .ink-btn,
+.deck-stage > .ink-panel > .ink-swatch {
+  // From a basis of nothing, so a swatch and a tool come out the same height
+  // whatever each holds.
+  flex: 1 1 0;
+  width: $ink-rail-button-width;
+  height: auto;
+  min-height: $ink-button-size;
+
+  .ink-across > & {
+    width: auto;
+    height: $ink-rail-button-width;
+    min-width: $ink-button-size;
+    min-height: 0;
+  }
+
+  svg {
+    width: $ink-rail-icon;
+    height: $ink-rail-icon;
+  }
+}
+
+// The tool in hand wears a ring in the colour it will draw, the way a chosen
+// swatch already does. It is drawn inside the button: the rail is 180px across
+// and a button 150px, so a ring outside it would sit on the panel's edge.
+// A filled block would also be $ink-accent, which is the Blue swatch exactly --
+// the mark for "this tool" cannot be one of the five colours it draws in.
+.deck-stage .ink-btn.active {
+  box-shadow: inset 0 0 0 7px var(--ink-ring, #{$ink-ring});
+}
+
+// The labelled rows in the tray are not the rail: nothing there draws, so
+// there is no colour to carry and the plain fill still reads best.
+.deck-stage .ink-option.active {
+  background: $ink-accent;
+  color: #fff;
+}
+
+// Less-frequent and session-level controls live beside the writing rail. The
+// rail stays short and glanceable, while labels make this panel self-explanatory
+// when it is opened at the start of a lecture or for an occasional edit.
+.deck-stage .ink-more {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 24px);
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 630px;
+  padding: 30px;
+  border-radius: 36px;
+  background: var(--ink-panel-bg, #fff);
+  color: var(--ink-panel-fg, #{$mainColor});
+  box-shadow: 0 6px 36px rgba(0, 0, 0, 0.25);
+  font-size: 42px;
+
+  &[hidden] {
+    display: none;
+  }
+
+  hr {
+    width: 100%;
+    height: 3px;
+    margin: 18px 0;
+    border: 0;
+    background: var(--ink-panel-rule, rgba(0, 0, 0, 0.15));
+  }
+}
+
+// The store filling up stops the ink being kept while it stays on screen, so
+// the notice sits beside the rail where the pen already is, and stays until a
+// save succeeds.
+.deck-stage .ink-warning {
+  position: absolute;
+  bottom: 0;
+  right: calc(100% + 24px);
+  width: 900px;
+  padding: 24px 30px;
+  border-radius: 24px;
+  background: #fff3cd;
+  box-shadow: 0 6px 36px rgba(0, 0, 0, 0.25);
+  color: #6b4d00;
+  font-size: 48px;
+  line-height: 1.3;
+  text-align: left;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+// The tray, the selection actions and the storage notice open on whichever
+// side of the rail faces into the stage, which placePanel() says as
+// `data-open`. The rules above are the rail on the right, opening leftwards.
+.deck-stage > .ink-panel[data-open="right"] {
+  .ink-more,
+  .ink-selection-actions,
+  .ink-warning {
+    right: auto;
+    left: calc(100% + #{$ink-dock-margin});
+  }
+}
+
+.deck-stage > .ink-panel[data-open="up"],
+.deck-stage > .ink-panel[data-open="down"] {
+  .ink-more,
+  .ink-selection-actions {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .ink-warning {
+    right: 0;
+  }
+}
+
+.deck-stage > .ink-panel[data-open="up"] {
+  .ink-more,
+  .ink-selection-actions,
+  .ink-warning {
+    top: auto;
+    bottom: calc(100% + #{$ink-dock-margin});
+  }
+}
+
+.deck-stage > .ink-panel[data-open="down"] {
+  .ink-more,
+  .ink-selection-actions,
+  .ink-warning {
+    top: calc(100% + #{$ink-dock-margin});
+    bottom: auto;
+  }
+}
+
+// Selection actions are close to the lasso tool without making the main rail
+// permanently taller. Paste stays here after a slide change; Copy and Delete
+// enable as soon as a lasso encloses ink.
+.deck-stage .ink-selection-actions {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 24px);
+  transform: translateY(-50%);
+  display: flex;
+  gap: 6px;
+  padding: 15px;
+  border-radius: 36px;
+  background: var(--ink-panel-bg, #fff);
+  box-shadow: 0 6px 36px rgba(0, 0, 0, 0.25);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.deck-stage .ink-more-title {
+  padding: 0 15px 12px;
+  color: var(--ink-panel-title, rgba(0, 0, 0, 0.72));
+  font-size: 48px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+}
+
+.deck-stage .ink-version {
+  padding: 0 15px;
+  color: var(--ink-panel-muted, rgba(0, 0, 0, 0.5));
+  font-size: 36px;
+  text-align: left;
+}
+
+.deck-stage .ink-width-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  // The SVG scales to its own box, so the width it reports is only as legible
+  // as the box is tall: at the intrinsic 22px it renders a few pixels high on a
+  // fitted deck.
+  .ink-nib {
+    flex: 1;
+    height: 80px;
+  }
+}
+
+.deck-stage .ink-rule-title {
+  padding-top: 15px;
+}
+
+.deck-stage .ink-rule-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 9px;
+
+  .ink-rule-preview {
+    flex: 1;
+    color: rgba(38, 104, 199, 0.7);
+  }
+}
+
+.deck-stage .ink-option {
+  justify-content: flex-start;
+  width: 100%;
+  height: 114px;
+  gap: 30px;
+  padding: 0 27px;
+  font: inherit;
+  white-space: nowrap;
+
+  svg {
+    flex: 0 0 60px;
+  }
+}
+
+.deck-stage .ink-btn[disabled],
+.deck-stage .ink-option[disabled] {
+  opacity: 0.25;
+  background: transparent;
+  cursor: default;
+}
+
+.deck-stage .ink-option[hidden] {
+  display: none;
+}
+
+// Each swatch shows its colour as a dot; the button's `color` is set inline by
+// annotate.js, so the dot and its selection ring both just use currentColor.
+.deck-stage .ink-swatch::before {
+  content: "";
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: var(--ink-swatch-ring, none);
+}
+.deck-stage .ink-swatch.active::before {
+  box-shadow: 0 0 0 9px var(--ink-panel-bg, #fff), 0 0 0 15px currentColor;
+}
+
+// The row itself, and the box and colour of a button in it, come from the
+// stage: this is only what the pen adds to one.
+.deck-stage .ink-toggle {
+  // Deep enough to read as pressed next to the button beside it, without
+  // leaving its colour family.
+  &.active {
+    color: var(--r-link-color-dark);
+  }
+
+  // The pen fills more of its viewBox than the stage's full-screen brackets do,
+  // so it is drawn a little smaller to sit level with them.
+  &.ink-pen svg {
+    width: $ink-launcher-icon * 0.97;
+    height: $ink-launcher-icon * 0.97;
+  }
+}
+
+// Keep the annotation controls out of PDF exports (they are presentation
+// controls, not content): `.print-pdf` covers reveal's print view, which is
+// what scripts/print_slides_pdfs.py captures. The ink layer goes with them:
+// there is one layer showing one slide's strokes, so in the stacked print
+// layout it would land on whichever slide happened to be current. Overview mode
+// is the same story — one layer, a whole grid of slides — so hide it there too.
+.print-pdf {
+  .ink-panel,
+  .deck-launchers,
+  .ink-guide,
+  .ink-layer,
+  .ink-overview-layer,
+  .ink-selection-layer,
+  .ink-laser,
+  .ink-surface,
+  .ink-text-editor {
+    display: none !important;
+  }
+}
+// The layers hang off the stage, which is an *ancestor* of `.reveal`, so a
+// `.reveal.overview` descendant rule never reaches them.
+.reveal.overview,
+.deck-stage:has(.reveal.overview) {
+  .ink-panel,
+  .deck-launchers,
+  .ink-guide,
+  .ink-layer,
+  .ink-selection-layer,
+  .ink-laser,
+  .ink-surface,
+  .ink-text-editor {
+    display: none !important;
+  }
+}
+
+// Print view receives page-specific copies after Reveal has built its stacked
+// `.pdf-page` wrappers. Rules and ink both use the slide rectangle, and marks
+// across its edge are retained by the visible overflow.
+.ink-print {
+  overflow: visible;
+  pointer-events: none;
+  z-index: 13;
+
+  &.ink-highlighter {
+    z-index: 12;
+    opacity: 0.4;
+    mix-blend-mode: multiply;
+  }
+
+  &.ink-print-rules {
+    z-index: 11;
+
+    path {
+      fill: none;
+      stroke: rgba(38, 104, 199, 0.2);
+      stroke-width: 1.5;
+    }
+  }
+}
+
+// The print view a `print` export is made from: laid out at this window's
+// size and never seen.
+.ink-export {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+// Offers the browser dialog again if it is dismissed. This is screen chrome,
+// not slide content, and the print media rule below keeps it out of the PDF.
+.ink-print-bar {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
+  font: 14px/1.3 system-ui, sans-serif;
+  color: #252525;
+
+  button {
+    padding: 4px 10px;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    border-radius: 6px;
+    background: #f6f6f6;
+    font: inherit;
+    cursor: pointer;
+  }
+}
+@media print {
+  .ink-panel,
+  .deck-launchers,
+  .ink-guide,
+  .ink-layer,
+  .ink-overview-layer,
+  .ink-selection-layer,
+  .ink-laser,
+  .ink-surface,
+  .ink-text-editor {
+    display: none !important;
+  }
+
+  .ink-print-bar {
+    display: none !important;
+  }
+}
+
+// The audience view is on a projector. The annotation panel is for the
+// presenting device, so it goes; the arrows and corner buttons are left to
+// slide-stage's `stage-chrome: auto-hide`, which shows them only while the
+// mouse moves. The progress bar stays as a gauge, with its click taken away.
+// The ink itself stays, since showing it is the whole point of that view.
+// `multiplex-audience` is set on <html> by the multiplex plugin.
+.multiplex-audience {
+  .deck-stage > .ink-panel {
+    display: none !important;
+  }
+
+  .reveal .progress { pointer-events: none; }
+
+  // The pointer has no job on this screen.
+  .deck-stage > .ink-surface { pointer-events: none !important; }
+}
+
+// C says otherwise, either way round: see showChrome() in annotate.js. On a
+// presenting screen it takes the corner row away when it is over the slide; on
+// a projected one it puts the row -- and the panel and the pointer it opens --
+// back, for when that screen is the only one to hand.
+.ink-chrome-off {
+  .deck-stage > .deck-launchers {
+    display: none !important;
+  }
+}
+
+.multiplex-audience.ink-chrome-on {
+  .deck-stage > .ink-panel.active {
+    display: flex !important;
+  }
+
+  .deck-stage > .ink-surface.drawing { pointer-events: auto !important; }
+}
+
+// Every audience-window message: bottom centre, half the slide text size.
+%multiplex-pill {
+  position: fixed;
+  left: 50%;
+  bottom: 42px;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 0.3em 0.9em;
+  border-radius: 2997px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: calc(var(--r-main-font-size, 39px) * 0.5 * var(--chip-scale, 1));
+  font-family: sans-serif;
+}
+
+// Which mode the window opened in, said once and then taken away by
+// multiplex.js: a projected screen is not to carry a permanent caption.
+.multiplex-mode {
+  @extend %multiplex-pill;
+  animation: multiplex-mode-out 4s ease-in forwards;
+}
+
+@keyframes multiplex-mode-out {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+// The one control an audience window has: it appears when the window has been
+// moved by hand and is no longer following, and goes away when it is.
+.multiplex-detached {
+  @extend %multiplex-pill;
+  z-index: 61;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.3em 0.45em 0.3em 0.9em;
+
+  &[hidden] { display: none; }
+
+  button {
+    padding: 0.15em 0.75em;
+    border: 0;
+    border-radius: 2997px;
+    background: #fff;
+    color: #000;
+    font: inherit;
+    cursor: pointer;
+  }
+}
+
+// Shown only when the presenting device is on a different deck, so the slides
+// deliberately stop following. Small and low-contrast: it is projected.
+.multiplex-notice {
+  @extend %multiplex-pill;
+  display: none;
+}
+
+// Left alone, the window lets its messages go; multiplex.js brings them back.
+.multiplex-quiet {
+  .multiplex-detached,
+  .multiplex-notice {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.6s, visibility 0s 0.6s;
+  }
+}
+
