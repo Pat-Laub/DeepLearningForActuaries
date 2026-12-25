@@ -62,3 +62,5 @@ uv run quarto render Lectures/ai-and-deep-learning.qmd
 ```
 
 Rendering runs the code twice (for the page and for the slides) and keeps the results in `.jupyter_cache` until the code in that file changes. Add `--cache-refresh` after changing something the code reads, such as `Lectures/setup.py`.
+
+Quarto 2 (`q2`, tested on 2.0.56) reads every page too, though it can't yet run the code on some of them. For both versions to read a page, draw tables with pipes or a `::: {.list-table}`, number lists with `1.` (inside a `::: {list-style="LowerAlpha"}` for letters), and put a definition list in a `::: {.definition-list}`. `filters/quarto2.lua` handles the last two.
