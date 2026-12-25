@@ -1,0 +1,225 @@
+<script>
+// Runs once reveal.js has loaded, just before the deck starts. Quarto 2 has no
+// `include-before-body` in a deck, so the stage is put round it from here.
+document.addEventListener('load', function build() {
+  if (!window.Reveal) return;
+  document.removeEventListener('load', build, true);
+  // Quarto 2 does not pass these on from the format.
+  Reveal.configure({ embedded: true, minScale: 1, maxScale: 1 });
+
+  var deck = document.querySelector('.reveal');
+  var shell = document.createElement('div');
+  shell.className = 'deck-viewport-shell';
+  shell.innerHTML = '<div class="deck-stage" data-deck-stage></div>';
+  var stage = shell.firstElementChild;
+  deck.before(shell);
+  // Quarto 1's classes for a slide, which the stylesheets select on, and for a
+  // section's title slide, which reveal.js centres. Quarto 2 leaves that slide's
+  // classes and data attributes on the heading, and its id on the section.
+  deck.querySelectorAll('.slides section:not(:has(> section))').forEach(function (slide) {
+    var title = slide.querySelector(':scope > h1');
+    slide.classList.add('slide');
+    if (title) {
+      slide.classList.add('center', ...title.classList);
+      Object.assign(slide.dataset, title.dataset);
+      if (!slide.id) {
+        slide.id = slide.parentNode.id;
+        slide.parentNode.removeAttribute('id');
+      }
+    }
+  });
+
+  // The title artwork belongs to the first slide only. Reveal is not up yet, so
+  // decide from the URL hash: no hash (or the root one) means we are opening on
+  // the title slide. Doing it here rather than waiting for Reveal's `ready`
+  // keeps the artwork from flashing behind a deep-linked slide on refresh.
+  (function () {
+    var hash = window.location.hash.replace(/^#\/?/, "");
+    if (hash === "" || hash === "0" || hash === "title-slide") {
+      stage.classList.add("deck-stage-title");
+    }
+  })();
+
+  // The authored page, read from the custom properties slide-stage.scss puts
+  // on this element so the stylesheet stays the single source of truth. Three
+  // times the old 1248 x 702 by default, so the deck lays out and rasterises at
+  // 4K and the fit transform below only ever shrinks it: Safari magnifies an
+  // already-rasterised layer rather than re-rendering it, which is what made
+  // any scale above 1 look soft. The fallbacks are that default, for the case
+  // where the stylesheet has not applied.
+  var authored = getComputedStyle(stage);
+  var DECK_W = parseFloat(authored.getPropertyValue('--deck-width')) || 3744;
+  var DECK_H = parseFloat(authored.getPropertyValue('--deck-height')) || 2106;
+  var PHONE_MAX = 600;
+
+  function viewportSize() {
+    var visual = window.visualViewport;
+    return {
+      width: visual ? visual.width : window.innerWidth,
+      height: visual ? visual.height : window.innerHeight
+    };
+  }
+
+  function isTouchDevice() {
+    return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  }
+
+  function fitForViewport(width, height, touch) {
+    if (touch === undefined) touch = isTouchDevice();
+    var rotate = touch && width < height && width <= PHONE_MAX;
+    var fitW = rotate ? DECK_H : DECK_W;
+    var fitH = rotate ? DECK_W : DECK_H;
+    return {
+      rotate: rotate,
+      scale: Math.min(width / fitW, height / fitH)
+    };
+  }
+
+  // Expose the pure calculation for regression tests without changing the
+  // browser window or the live stage.
+  stage.deckFitForViewport = fitForViewport;
+
+  function layoutStage() {
+    // Reveal's print view lays out repeated pages; the PDF compositor supplies
+    // the outer stage for each page, so the one live stage must not be scaled.
+    if (/print-pdf/gi.test(window.location.search)) {
+      stage.style.transform = 'none';
+      stage.dataset.rotated = 'false';
+      return;
+    }
+
+    var viewport = viewportSize();
+    // On a narrow portrait phone, rotate the *outer* stage. Reveal continues
+    // to see the same unrotated logical frame, so layout and ink coordinates do
+    // not change when the device turns or has orientation lock enabled.
+    var fit = fitForViewport(viewport.width, viewport.height);
+    var screenWidth = (fit.rotate ? DECK_H : DECK_W) * fit.scale;
+    var screenHeight = (fit.rotate ? DECK_W : DECK_H) * fit.scale;
+    var screenLeft = (viewport.width - screenWidth) / 2;
+    var screenTop = (viewport.height - screenHeight) / 2;
+    stage.style.setProperty('--deck-screen-scale', String(fit.scale));
+    // Use screen-space offsets instead of percentage translation. Once the
+    // rectangle is rotated, its visual width is DECK_H and its left edge lies
+    // DECK_H units to the left of its transformed origin.
+    // Always scale the immutable authored canvas as one rectangle. CSS zoom is
+    // deliberately avoided: it cancels out against this transform on desktop
+    // but not on iOS, where WebKit scales the layout boxes without scaling the
+    // type with them -- the canvas fills the screen while every glyph comes out
+    // at a fraction of its authored size.
+    stage.style.left = '0';
+    stage.style.top = '0';
+    stage.style.transformOrigin = '0 0';
+    stage.style.transform = fit.rotate
+      ? 'translate(' + (screenLeft + DECK_H * fit.scale) + 'px,' + screenTop +
+        'px) rotate(90deg) scale(' + fit.scale + ')'
+      : 'translate(' + screenLeft + 'px,' + screenTop + 'px) scale(' +
+        fit.scale + ')';
+    stage.dataset.rotated = fit.rotate ? 'true' : 'false';
+  }
+
+  function syncStageState() {
+    var slide = Reveal.getCurrentSlide();
+    stage.classList.toggle('deck-stage-title', !!slide && slide.id === 'title-slide');
+    stage.classList.toggle('deck-stage-overview', Reveal.isOverview());
+    stage.classList.toggle('deck-stage-own-footer', !!slide &&
+      (!!slide.querySelector('.footer') || slide.dataset.footer === 'false'));
+  }
+
+  function fullscreenStage() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      var exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) exit.call(document);
+      return;
+    }
+    // Fullscreen the viewport shell, never the fixed-size stage or Reveal's
+    // inset viewport. The shell remains screen-sized and layoutStage() keeps
+    // the complete 16:9 page centred inside it at exactly the same geometry.
+    var request = shell.requestFullscreen || shell.webkitRequestFullscreen ||
+      shell.mozRequestFullScreen || shell.msRequestFullscreen;
+    if (request) request.call(shell);
+  }
+
+  // The corner rail. The stage owns it because the button in it expands the
+  // shell, which only the stage knows about; a plugin that adds its own control
+  // here (annotate's pen) appends to `stage.deckLaunchers` so the row stays one
+  // row with one origin.
+  var launchers = document.createElement('div');
+  launchers.className = 'deck-launchers';
+  var full = document.createElement('button');
+  full.className = 'deck-launcher deck-launcher-fullscreen';
+  full.title = 'Full screen (f)';
+  full.setAttribute('aria-label', 'Full screen');
+  full.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M4 9V4h5"/><path d="M15 4h5v5"/><path d="M20 15v5h-5"/>' +
+    '<path d="M9 20H4v-5"/></svg>';
+  full.addEventListener('click', fullscreenStage);
+  launchers.appendChild(full);
+  // An iPad has no Esc and no O. Overview is the only way to move more than a
+  // slide at a time, so it gets a button in the row a finger already uses --
+  // and one that stays put inside the grid, since tapping a card to leave also
+  // changes slide.
+  var grid = document.createElement('button');
+  grid.className = 'deck-launcher deck-launcher-overview';
+  grid.title = 'Slide overview (esc)';
+  grid.setAttribute('aria-label', 'Slide overview');
+  grid.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+    '<rect x="3" y="3" width="7" height="7" rx="1"/>' +
+    '<rect x="14" y="3" width="7" height="7" rx="1"/>' +
+    '<rect x="3" y="14" width="7" height="7" rx="1"/>' +
+    '<rect x="14" y="14" width="7" height="7" rx="1"/></svg>';
+  grid.addEventListener('click', function () {
+    // deck-thumbs.html claims this hook when the deck was built with baked
+    // previews; without them the button opens reveal's own live overview.
+    if (stage.deckOverview) stage.deckOverview();
+    else if (window.Reveal && Reveal.toggleOverview) Reveal.toggleOverview();
+  });
+  launchers.appendChild(grid);
+  stage.appendChild(launchers);
+  stage.deckLaunchers = launchers;
+  stage.appendChild(deck);
+
+  // `stage-chrome: auto-hide`: the arrows and this row stay out of sight until
+  // the mouse moves, and go again once it rests anywhere but on them. Keys never
+  // wake them. Only where the pointer can hover: a touch screen has no mouse to
+  // move, and those buttons are how it gets around.
+  var chromeOption = document.querySelector('meta[name="stage-chrome"]');
+  if (chromeOption && chromeOption.content === 'auto-hide' &&
+      window.matchMedia && window.matchMedia('(hover: hover)').matches) {
+    var root = document.documentElement, rest = 0;
+    root.classList.add('stage-chrome-auto-hide');
+    window.addEventListener('mousemove', function (event) {
+      root.classList.add('stage-chrome-awake');
+      clearTimeout(rest);
+      var target = event.target;
+      if (target && target.closest && target.closest('.deck-launchers, .reveal .controls button')) return;
+      rest = setTimeout(function () { root.classList.remove('stage-chrome-awake'); }, 2000);
+    }, true);
+  }
+
+  // Capture F before Reveal's own handler, which would fullscreen only the
+  // inner content frame in embedded mode.
+  window.addEventListener('keydown', function (event) {
+    var target = event.target;
+    if (event.key.toLowerCase() !== 'f' || event.altKey || event.ctrlKey ||
+        event.metaKey || event.shiftKey || (target && (target.isContentEditable ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    fullscreenStage();
+  }, true);
+
+  Reveal.on('ready', function () { syncStageState(); layoutStage(); });
+  Reveal.on('slidechanged', syncStageState);
+  Reveal.on('overviewshown', syncStageState);
+  Reveal.on('overviewhidden', syncStageState);
+
+  window.addEventListener('resize', layoutStage);
+  window.addEventListener('orientationchange', layoutStage);
+  document.addEventListener('fullscreenchange', layoutStage);
+  document.addEventListener('webkitfullscreenchange', layoutStage);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', layoutStage);
+  layoutStage();
+}, true);
+</script>

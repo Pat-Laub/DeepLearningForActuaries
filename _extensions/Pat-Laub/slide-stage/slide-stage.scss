@@ -1,0 +1,817 @@
+/*-- scss:defaults --*/
+
+// The authored page. Live display, overview previews and PDF pages all share
+// this one coordinate system: 3744 x 2106, three times the old 1248 x 702, so
+// the deck rasterises at 4K and the outer transform only ever shrinks it.
+// Safari magnifies an already-rasterised layer instead of re-rendering it,
+// which is what made any scale above 1 look soft. Reveal runs embedded and
+// unscaled in the inset content frame.
+$deck-width: 3744px !default;
+$deck-height: 2106px !default;
+$content-left: 336px !default;
+$content-top: 120px !default;
+$content-right: 336px !default;  // 96px gap + the rail
+$content-bottom: 141px !default;
+$rail-width: 240px !default;
+// The corner row is tapped with a finger; 168 authored px is the 44pt Apple
+// asks for once the canvas is scaled down to an iPad.
+$launcher-size: 168px !default;
+$launcher-icon: 120px !default;
+$artwork-inset: 48px !default;
+$content-width: $deck-width - $content-left - $content-right;
+$content-height: $deck-height - $content-top - $content-bottom;
+// Quarto caps code blocks at 500px, sized for reveal's 960x700 slide.
+$code-block-height: $content-height !default;
+
+// 28px x 3: the root size the authored canvas is drawn at.
+$presentation-font-size-root: 84px !default;
+$presentation-font-smaller: 0.85 !default;
+$presentation-h1-font-size: 2em !default;
+
+// Theme hooks. The stage draws the page furniture but owns none of its
+// colour: a theme layer loaded after this one supplies the artwork and the
+// rail, and with the defaults below the stage renders as a plain white page.
+$stage-artwork-image: none !default;
+$stage-rail-background: transparent !default;
+
+$body-bg: #ffffff !default;
+$mainColor: #222222 !default;
+// Only the outline on the present card in overview. Defaults to the body colour
+// so the stage carries no accent of its own; a theme layer supplies one.
+$link-color: $mainColor !default;
+// Behind the overview grid and the thumbnail panel, so the gaps read.
+$stage-overview-bg: #e8e9e9 !default;
+$progress-height: 9px !default;
+
+/*-- scss:rules --*/
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+// The browser knows only this viewport shell. JavaScript applies one uniform
+// transform to the immutable stage, so changing the window size scales the
+// complete slide proportionally without reflowing text or mathematics.
+.deck-viewport-shell {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.deck-stage {
+  // The single source of truth for the authored page size. deck-stage.html
+  // reads these back, so the CSS box and the fit transform cannot drift apart
+  // when a consumer overrides $deck-width / $deck-height.
+  --deck-width: #{$deck-width};
+  --deck-height: #{$deck-height};
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: #{$deck-width};
+  height: #{$deck-height};
+  overflow: hidden;
+  transform-origin: center;
+  background: $body-bg;
+  color: $mainColor;
+}
+
+// Title artwork and the permanent rail belong to the outer page, not to
+// Reveal's smaller content viewport.
+.deck-stage::before,
+.deck-stage::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.deck-stage::before {
+  z-index: 0;
+  inset: #{$artwork-inset} #{$content-right + $artwork-inset} #{$artwork-inset} #{$artwork-inset};
+  background: $stage-artwork-image center / contain no-repeat;
+  opacity: 0;
+}
+.deck-stage.deck-stage-title::before { opacity: 1; }
+.deck-stage::after {
+  z-index: 0;
+  top: 0;
+  right: 0;
+  width: #{$rail-width};
+  height: 100%;
+  background: $stage-rail-background;
+}
+
+// Reveal is an embedded, unscaled application whose complete viewport is the
+// Quarto content frame. Its own layout code therefore sees 1024 × 615 and
+// ordinary behaviours such as r-stretch work without overrides.
+.deck-stage > .reveal.reveal-viewport {
+  position: absolute;
+  z-index: 1;
+  left: #{$content-left};
+  top: #{$content-top};
+  width: #{$content-width};
+  height: #{$content-height};
+  overflow: visible;
+  background: transparent;
+}
+
+.reveal:not(.overview) .slides {
+  clip-path: inset(-#{$content-top} -0.5em -#{$content-bottom} -0.5em);
+}
+
+// Opacity alone leaves neighbouring slides in the browser's text selection.
+// A drag starting beside a heading can then copy every preceding hidden slide.
+// Keep their layout for Reveal, but exclude them from live text selection.
+// Overview, scroll view and PDF output must still expose all their slides.
+html:not(.print-pdf) .reveal:not(.overview):not(.reveal-scroll) .slides section:not(.present) {
+  visibility: hidden;
+}
+
+// Reveal creates these as children of its inset root. Fixed positioning makes
+// them use the transformed outer stage as their containing block, so chrome is
+// part of the 16:9 page while slide content remains clipped to the inner frame.
+.reveal .controls {
+  position: fixed !important;
+  inset: 0 !important;
+}
+.reveal .progress {
+  position: fixed !important;
+  left: 0 !important;
+  bottom: 0 !important;
+  width: #{$deck-width} !important;
+  height: $progress-height;
+}
+.reveal .slide-number {
+  position: fixed !important;
+  // A little under body copy. Left at the 16px browser default it is a speck
+  // once the authored canvas is scaled down to fit.
+  font-size: 48px !important;
+  background: none;
+}
+
+// Stage-relative absolute coordinates for the chrome, undoing the reveal
+// viewport's inset inside the authored 1248 × 702 stage. Used wherever the
+// stage is not the containing block for the fixed-position chrome.
+@mixin stage-anchored-chrome {
+  .controls {
+    position: absolute !important;
+    inset: -#{$content-top} auto auto -#{$content-left} !important;
+    width: #{$deck-width} !important;
+    height: #{$deck-height} !important;
+  }
+  .progress {
+    position: absolute !important;
+    left: -#{$content-left} !important;
+    bottom: -#{$content-bottom} !important;
+    width: #{$deck-width} !important;
+  }
+  &.has-logo .slide-number {
+    position: absolute !important;
+    top: -#{$content-top} !important;
+    right: -#{$content-right} !important;
+  }
+  .slide-logo {
+    position: absolute !important;
+    right: -#{$content-right - ($rail-width * 0.07)} !important;
+    bottom: -#{$content-bottom} !important;
+  }
+}
+
+// Neither does overview: reveal puts a `perspective` on `.reveal` while it is
+// open, which makes the inset content frame the containing block instead of the
+// stage. Without this the progress bar rises by the frame's bottom inset and
+// the slide number drops by its top inset the moment overview opens.
+.reveal.overview {
+  @include stage-anchored-chrome;
+}
+
+// Each overview cell shows the whole page, not just Reveal's inner content.
+// The card is the page scaled by 3138/3744: the whole section, content and
+// furniture together, is scaled by that factor. Live and PDF geometry are
+// untouched; this is a navigation thumbnail.
+$ov-scale: 0.83814102564;      // 3138 / 3744
+
+// The gap between one card and the next, on both axes. Reveal's own pitch is
+// its slide size plus a hard-coded 70, and its slide size is the content
+// frame, not the card: a 16:9 card as wide as that pitch allows leaves 4 slide
+// units beside it and 150 below it, so the grid reads as a row of touching
+// slides. reveal-fixes.html sets the pitch from this instead. 150 is the
+// gutter reveal's own arithmetic happened to leave vertically, now on both.
+$ov-gap: 150px;
+
+// The card is hung off the content frame's top-left corner, the only anchor
+// overview gives us, so its offsets are the page's own insets scaled down.
+$ov-card-left: -$content-left;
+$ov-card-top: -$content-top;
+
+// The card is where the authored page goes while overview is open, so anything
+// drawn in page coordinates over a slide -- annotate's ink previews -- has to
+// be told about it: a section is the content frame, which is a different box.
+// Published on the stage next to --deck-width, in the section's own (unscaled)
+// units; the grid's gap is in slide units.
+.deck-stage {
+  --deck-overview-card-left: #{$ov-card-left};
+  --deck-overview-card-top: #{$ov-card-top};
+  --deck-overview-card-width: #{$deck-width};
+  --deck-overview-card-height: #{$deck-height};
+  --deck-overview-card-gap: #{$ov-gap};
+  --deck-overview-scale: #{$ov-scale};
+}
+
+// Cards sit on a tint so the gap between them is visible; the stage's own
+// full-height rail and title artwork would span the whole grid, so they go.
+.deck-stage.deck-stage-overview {
+  background: $stage-overview-bg;
+}
+.deck-stage.deck-stage-overview::after,
+.deck-stage.deck-stage-overview::before {
+  display: none !important;
+}
+
+.reveal.overview .slides section:not(.stack) {
+  isolation: isolate;
+  overflow: visible !important;
+}
+
+// The grid as a whole is scaled, not each section: reveal sizes r-stretch
+// figures from a section's own layout, and places the cells with an inline
+// `transform` that a per-section `zoom` or `scale` would also shrink.
+.reveal.overview .slides {
+  scale: $ov-scale;
+}
+
+// Reveal's selection and hover outline hugs the bare content frame, which now
+// sits inside the card. Move the highlight onto the card, and drop the faint
+// outline it draws on the (transparent) slide backgrounds behind the grid.
+.reveal.overview .slides section,
+.reveal.overview .backgrounds .slide-background {
+  outline: 0 !important;
+}
+
+.reveal.overview .slides section:not(.stack)::before,
+.reveal.overview .slides section:not(.stack)::after {
+  content: "";
+  display: block !important;
+  position: absolute;
+  pointer-events: none;
+  top: #{$ov-card-top} !important;
+  height: #{$deck-height} !important;
+}
+// The ring is an `outline`, not a `box-shadow`: a card is the authored page at
+// 3138 x 1765 slide units and a lecture deck lays 80 of them out at once, which
+// is a shadow buffer per card at that size and more than an iPad will give. It
+// killed Safari's web process 1.5-3.5s into overview on an 82-slide deck, and
+// the same deck was steady once these were outlines.
+.reveal.overview .slides section:not(.stack)::before {
+  z-index: 0;
+  left: #{$ov-card-left} !important;
+  width: #{$deck-width} !important;
+  background: $body-bg;
+  outline: #{3px / $ov-scale} solid rgba($mainColor, 0.18);
+}
+// The title pentagon, mapped from its inset on the page onto the card: 48px in
+// on three sides and clear of the rail on the fourth.
+.reveal.overview .slides section#title-slide::before {
+  background:
+    // The live artwork's 3744x2106 coordinates mapped uniformly into the card.
+    // The SVG remains 16:9 instead of being stretched to fill the inset.
+    $stage-artwork-image #{$artwork-inset} #{101.83px / $ov-scale} / #{2775.92px / $ov-scale} #{1561.46px / $ov-scale} no-repeat,
+    $body-bg;
+}
+.reveal.overview .slides section:not(.stack)::after {
+  z-index: 2;
+  left: #{$deck-width - $content-left - $rail-width} !important;
+  width: #{$rail-width} !important;
+  background: $stage-rail-background !important;
+}
+.reveal.overview .slides section:not(.stack):hover::before {
+  outline: #{10px / $ov-scale} solid rgba($mainColor, 0.35);
+}
+.reveal.overview .slides section:not(.stack).present::before {
+  outline: #{10px / $ov-scale} solid $link-color;
+}
+.reveal.overview .slides section:not(.stack) > * {
+  position: relative;
+  z-index: 1;
+}
+.reveal.overview .slide-logo {
+  display: none !important;
+}
+
+// Reveal's print view repeats only the inner application. The PDF compositor
+// wraps every `.pdf-page` in this same outer page geometry.
+html.reveal-print {
+  body {
+    overflow: visible;
+    background: $body-bg;
+  }
+
+  .deck-viewport-shell,
+  .deck-stage {
+    display: contents;
+  }
+
+  .deck-stage::before,
+  .deck-stage::after {
+    display: none;
+  }
+
+  .deck-stage > .reveal.reveal-viewport {
+    position: relative;
+    left: 0;
+    top: 0;
+    width: #{$content-width};
+    height: #{$content-height};
+  }
+
+  .pdf-page {
+    background: $body-bg;
+  }
+
+  .deck-print-chrome {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .deck-print-chrome::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: #{$rail-width};
+    height: 100%;
+    background: $stage-rail-background;
+  }
+
+  .deck-print-chrome.deck-print-title::before {
+    content: "";
+    position: absolute;
+    inset: #{$artwork-inset} #{$content-right + $artwork-inset} #{$artwork-inset} #{$artwork-inset};
+    background: $stage-artwork-image center / contain no-repeat;
+  }
+
+  .pdf-page .slide-number {
+    position: absolute !important;
+    z-index: 31;
+    top: 24px !important;
+    right: 24px !important;
+    bottom: auto !important;
+  }
+
+  .pdf-page .slide-logo {
+    position: absolute !important;
+    z-index: 30;
+    right: #{$rail-width * 0.07} !important;
+    bottom: 0 !important;
+    max-height: #{$rail-width * 0.8} !important;
+  }
+}
+
+// reveal.js centres `.center` slides (the title slide and the section title
+// slides) by measuring their content and setting an inline `top` offset from
+// JavaScript — but only on slides it has actually laid out. Slides not yet
+// visited never get that offset, so in overview mode their text sits at the
+// top of the preview cell instead of the middle. While overview is open,
+// centre them with flexbox instead: the section is the scaled content frame
+// and flex does the centring, with `top: 0` neutralising any JS offset
+// already applied to visited slides (`!important` beats inline styles). The
+// `display` override also beats reveal's inline `display` used for lazy
+// loading, which is safe here because far-away slides stay invisible via
+// reveal's own opacity/transform rules.
+.reveal.overview .slides section.center {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: center;
+  top: 0 !important;
+}
+
+// The logo and slide number occupy the bottom and top of the in-slide bar.
+.reveal .slide-logo {
+  position: fixed !important;
+  z-index: 30;
+  bottom: 0 !important;
+  right: #{$rail-width * 0.07} !important;
+  max-height: #{$rail-width * 0.8} !important;
+}
+
+.reveal.has-logo .slide-number {
+  top: 24px !important;
+  right: 24px !important;
+  bottom: auto !important;
+}
+
+// Reveal already clusters the arrows in the bottom-right corner; pinning each
+// one to its own edge of the stage left them a screen apart and, at reveal's
+// 10px default, 36 slide units across -- a fifth of a launcher, and far too
+// small to hit with a finger mid-lecture. Keep reveal's arrangement and size it
+// instead: every part of the arrow is drawn in `em` off a 3.6em box, so the
+// font size is the only lever, and matching `$launcher-size` puts the arrows on
+// the same footing as the launcher row in the opposite corner.
+.reveal .controls {
+  // Every part of reveal's arrow is drawn in `em` off a 3.6em box, so the font
+  // size is the only lever on it. Match $launcher-icon rather than the larger
+  // $launcher-size box the launchers are tapped through: it is the mark on the
+  // screen that has to look the same weight, not the target behind it.
+  font-size: calc(#{$launcher-icon} / 3.6) !important;
+}
+
+// The arrows finish the bottom row the launchers start, and stop a gap short
+// of the rail so they never sit on it or on the logo standing in it.
+.reveal .controls .navigate-left,
+.reveal .controls .navigate-right {
+  top: auto !important;
+  bottom: calc(24px + (#{$launcher-size} - #{$launcher-icon}) / 2) !important;
+  left: auto !important;
+}
+.reveal .controls .navigate-right {
+  right: #{$rail-width + 24px} !important;
+}
+.reveal .controls .navigate-left {
+  right: #{$rail-width + 24px + $launcher-icon} !important;
+}
+
+// Quarto's footer CSS is written in browser pixels for a deck a third of this
+// one's size, so an unstyled `::: footer` lands at a third of the intended
+// size and hugs the bottom edge. Both values are that CSS scaled to the
+// authored canvas; the element selector is what outweighs a rule of equal
+// specificity that Quarto loads after this stylesheet.
+//
+// Quarto centres the footer with `width: 100%` and no `left`, so like the
+// progress bar it needs anchoring: the percentage resolves against the stage
+// while the absent `left` falls back to a static position inside the inset
+// content frame, which pushes the text right by that inset and hangs the same
+// amount off the other edge.
+.reveal div.footer {
+  left: 0;
+  bottom: 54px;
+  width: #{$deck-width};
+  font-size: 54px;
+}
+
+// A slide's own footer shows in place, live and on its overview card, counting
+// `bottom` from the content frame's edge. Quarto 1 also copies it to `.reveal`;
+// Quarto 2 does not, so that copy never shows. In print, print-view.html puts
+// one on each page.
+html:not(.reveal-print) .reveal .slides section:not(.stack) > .footer {
+  display: block;
+  position: absolute;
+  bottom: #{54px - $content-bottom};
+  width: 100%;
+}
+.reveal > .footer:not(.footer-default),
+.deck-stage-own-footer .footer-default,
+.reveal.overview > .footer {
+  display: none !important;
+}
+
+// Quarto 1's list spacing, which Quarto 2 leaves out.
+.reveal .slide {
+  ul, ol { margin-bottom: 0.5em; }
+  li {
+    margin: 0.4em 0 0.2em;
+    > :first-child { margin-block-start: 0; }
+    > :last-child { margin-block-end: 0; }
+  }
+}
+
+// A reference list, which Quarto 2 leaves without a style.
+.reveal .slides {
+  .csl-bib-body { margin-left: 0; }
+  .csl-entry { font-size: calc(0.85 * var(--r-main-font-size)); margin-left: 2em; text-indent: -2em; }
+}
+
+// Columns side by side with nothing between them. Quarto 1 makes them inline
+// blocks, and Quarto 2 puts a gap between them that changes with the window.
+.reveal .slides section.slide .columns {
+  display: flex;
+  gap: 0;
+  margin: 0;
+}
+.reveal .slides .column {
+  flex: initial;
+  width: 50%;
+  min-width: 0;
+  overflow: visible;
+}
+
+// Figures, centred. Quarto 2 leaves `fig-align` on the image, and Quarto 1
+// leaves an empty line underneath.
+.reveal .slides {
+  img.r-stretch {
+    display: block;
+    margin-inline: auto;
+  }
+  p:has(> img[data-fig-align="center"]) { text-align: center; }
+  div.quarto-figure { margin: var(--r-block-margin) 0; }
+}
+
+// Keep unordered-list bullets inside the same transformed box as their text.
+// Native `::marker` glyphs are painted outside the list item; WebKit in
+// particular rounds that outside position in screen pixels, so browser zoom
+// can make a bullet wander or be clipped at the slide edge. An authored-space
+// pseudo-element has identical list geometry but scales with the whole stage.
+.reveal .slide ul {
+  list-style: none;
+}
+.reveal .slide ul > li {
+  position: relative;
+}
+.reveal .slide ul > li::before {
+  content: "\2022";
+  position: absolute;
+  left: -1em;
+  width: 1em;
+  text-align: center;
+  color: var(--r-main-color);
+}
+.reveal .slide ul ul > li::before {
+  content: "\25AA";
+}
+.reveal .slide ul ul ul > li::before {
+  content: "\25E6";
+}
+
+/* Reveal makes lists inline-block, so display equations inside list items are
+   centred within the shrink-wrapped list rather than the slide. Make only lists
+   containing display math full-width, then centre the display math within them.
+   `width: auto` rather than `100%`: reveal also gives these lists a 1em left
+   margin for the bullets, so a 100% width put their right edge 1em past the
+   slide. Nothing clips in the live deck, so the overflow was invisible there —
+   but print_slides_pdfs.py clips each slide box to print it, which chopped the
+   last few characters off any bullet line that ran the full width. */
+.reveal .slide ol:has(.math.display),
+.reveal .slide ul:has(.math.display),
+.reveal .slide ol:has(.katex-display),
+.reveal .slide ul:has(.katex-display) {
+  display: block;
+  width: auto;
+  box-sizing: border-box;
+}
+
+.reveal .slide li .math.display,
+.reveal .slide li .katex-display {
+  display: block;
+  text-align: center !important;
+}
+
+/* Ordered markers get the same treatment as the bullets above, for two
+   reasons.  Reveal's 1em left margin is outside the list's own box, so a native
+   outside marker is painted beyond it: on a list flush with the frame's left
+   edge the clipped `.slides` box slices the markers in half, and a serif `b.`
+   renders as `).`.  WebKit also centres the native marker against the item's
+   line box, which drops `a.`, `b.` to the middle of an answer whose first child
+   is a tall display equation.  Trading the margin for equal padding keeps the
+   text where it was and brings the marker inside the box.  `counter(list-item)`
+   honours the HTML `start`/`type` attributes emitted by Quarto. */
+.reveal .slide ol {
+  list-style: none;
+  margin-left: 0;
+  padding-left: 1em;
+}
+.reveal .slide ol > li {
+  position: relative;
+}
+/* Like a native marker, ours is right-aligned a fixed gap before the text, so a
+   wide one such as `iii.` grows leftward into the gutter, not into the text.
+   Roman numerals get a wider gutter to hold them. */
+.reveal .slide ol[type="i"] {
+  padding-left: 2em;
+}
+.reveal .slide ol > li::before {
+  content: counter(list-item, decimal) ".";
+  position: absolute;
+  top: 0;
+  right: 100%;
+  padding-right: 0.3em;
+  white-space: nowrap;
+  color: var(--r-main-color);
+}
+/* Attribute values are matched case-insensitively in HTML, so `[type="A"]`
+   would also claim Quarto's `type="a"` lists and turn `b.` into `B.`.  The `s`
+   flag that would fix that is still unimplemented in Chrome, which drops the
+   whole rule -- markers then silently fall back to `2.`, `3.`.  Lower-case
+   alphabetical and roman lists are therefore the ones we can key on; an
+   upper-case list renders lower-case. */
+.reveal .slide ol[type="a"] > li::before {
+  content: counter(list-item, lower-alpha) ".";
+}
+.reveal .slide ol[type="i"] > li::before {
+  content: counter(list-item, lower-roman) ".";
+}
+
+// The progress bar along the bottom is a *button* as well as a gauge: reveal
+// hangs a 30px-tall invisible strip above the 9px bar (`.progress::after`) and
+// jumps to whichever slide you clicked along its width. Brushing the bottom of
+// the screen — easy to do with a pencil, or with a laptop trackpad — therefore
+// throws you a long way forward or back. Keep the bar and take away the click;
+// it stops the `::after` strip from being hit too.
+.reveal .progress {
+  pointer-events: none;
+}
+
+// The corner rail, in authored page units like the rest of the stage: a length
+// meant for a browser-sized page comes out at a fraction of everything beside
+// it once the stage is scaled to the window. Plugins append their own controls
+// to this row rather than opening a second one in the same corner.
+.deck-stage > .deck-launchers {
+  --deck-launcher: #{$launcher-size};
+
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  z-index: 30;
+  display: flex;
+}
+
+.deck-stage .deck-launcher {
+  display: grid;
+  place-items: center;
+  width: var(--deck-launcher);
+  height: var(--deck-launcher);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: $link-color;
+  cursor: pointer;
+
+  svg {
+    width: $launcher-icon;
+    height: $launcher-icon;
+  }
+}
+
+// Presentation controls, not content: keep them out of the printed deck and out
+// of the overview grid, where one row would sit over a whole grid of slides.
+.print-pdf .deck-launchers {
+  display: none !important;
+}
+
+// Overview covers the page with a grid of slides, so the row stands down there
+// -- all but the button that opened it, which is the way back out that does not
+// also change slide.
+.deck-stage-overview > .deck-launchers > .deck-launcher:not(.deck-launcher-overview) {
+  display: none !important;
+}
+
+// The thumbnail overview, deck-thumbs.html.
+//
+// Everything here is in screen pixels, not slide units: the panel is a sibling
+// of the stage inside the viewport shell, outside the fit transform entirely.
+// That is the whole point of it. Reveal's overview draws each cell as the
+// authored 3744 x 2106 page and lets the transform shrink it, so fifty cells
+// are fifty 4K surfaces; these are ~520px JPEGs shown at the size they are.
+//
+// Inside the shell rather than the body so it survives fullscreen, which
+// deck-stage.html requests on the shell.
+$thumb-width: clamp(140px, 17vw, 260px);
+
+.deck-thumbs {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  overflow: auto;
+  // The grid scrolls, the deck behind it does not.
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  container-type: size;
+  background: $stage-overview-bg;
+}
+
+.deck-thumbs[hidden] {
+  display: none;
+}
+
+.deck-thumbs-grid {
+  display: grid;
+  // Columns are the deck's stacks and rows the slides within them, so the grid
+  // reads as the same 2-D map reveal's overview draws. Sized rather than
+  // auto-fitted: a column has to stay a column even when it is one slide tall.
+  grid-auto-columns: #{$thumb-width};
+  grid-auto-rows: max-content;
+  gap: 18px;
+  justify-content: start;
+  align-content: start;
+  width: max-content;
+  // Room to scroll any card, even one at the grid's edge, to the middle of the
+  // panel, as reveal's own overview centres the current slide.
+  padding: calc(50cqh - #{$thumb-width} * 9 / 32) calc(50cqw - #{$thumb-width} / 2);
+}
+
+.deck-thumb {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  outline: 1px solid rgba($mainColor, 0.22);
+  background: $body-bg;
+  cursor: pointer;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+}
+
+.deck-thumb.is-current {
+  outline: 3px solid $link-color;
+}
+
+.deck-thumb-number {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: 3px 6px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  color: #fff;
+  background: rgba($mainColor, 0.75);
+}
+
+.deck-thumb.is-current .deck-thumb-number {
+  background: $link-color;
+}
+
+// The way back out that does not also change slide, mirroring the role the
+// grid button plays inside reveal's own overview.
+// Bottom-left, where the launcher row the grid button lives in sits, so the
+// way out is under the finger that opened it. Fixed rather than absolute: the
+// panel itself is the scroller, and nothing between here and the viewport is
+// transformed, so this stays put while the grid moves under it.
+.deck-thumbs-close {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: $mainColor;
+  cursor: pointer;
+
+  svg {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+// The launcher row belongs to the deck, and the panel covers the deck. Its own
+// close button is the way out while the grid is up.
+.deck-stage.deck-stage-thumbs > .deck-launchers {
+  display: none !important;
+}
+
+.print-pdf .deck-thumbs {
+  display: none !important;
+}
+
+// Quarto pads code blocks 6px 9px, sized for reveal's 960x700 slide.
+.reveal pre.sourceCode code {
+  padding: 0.4em 0.7em;
+}
+
+// `stage-chrome: auto-hide` (see deck-stage.html).
+.stage-chrome-auto-hide {
+  .deck-stage > .deck-launchers,
+  .reveal .controls {
+    transition: opacity 0.3s;
+  }
+
+  &:not(.stage-chrome-awake) {
+    .deck-stage > .deck-launchers,
+    .reveal .controls {
+      opacity: 0 !important;
+    }
+
+    .deck-stage > .deck-launchers,
+    .reveal .controls button {
+      pointer-events: none !important;
+    }
+  }
+}
+
+// Slide backgrounds belong to the page, like the progress bar and arrows, not
+// to the inset content frame. Spread over the margins, they would also take
+// the press that starts a text selection there, so only an iframe background
+// (which may be interactive) still receives the pointer.
+.reveal:not(.overview) .backgrounds {
+  position: fixed !important;
+  inset: 0 !important;
+  pointer-events: none;
+}
+
+.reveal .slide-background-content iframe {
+  pointer-events: auto;
+}
