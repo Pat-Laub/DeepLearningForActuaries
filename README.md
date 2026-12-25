@@ -29,7 +29,7 @@ The slides also use three extensions shared with other courses, each copied into
 Don't edit these copies; styles for this course alone go in `revealjs-style.scss`. To take a newer release (this needs a clean working tree):
 
 ```shell
-git subtree pull --squash --prefix _extensions/Pat-Laub/slide-stage https://github.com/Pat-Laub/slide-stage dist-v0.11.1
+git subtree pull --squash --prefix _extensions/Pat-Laub/slide-stage https://github.com/Pat-Laub/slide-stage dist-v0.11.2
 git subtree pull --squash --prefix _extensions/Pat-Laub/annotate https://github.com/Pat-Laub/annotate annotate-dist-v0.53.0
 ```
 
