@@ -70,7 +70,7 @@ model_anam.plot_main_effect_importance()
 ```
 
 ::: {.content-visible unless-format="revealjs"}
-`bm` (bonus-malus) dominates, followed by a gently declining body --- `ageph`, `long`, `lat`, `fuel`, `power`, `agec` --- and then a sharp drop to a near-zero tail (`coverage`, `sex`, `fleet`, `use`). The dashed line is the automatic elbow: because `bm` towers over everything, it is a little conservative here and stops at six. But `agec` still sits clearly above the tail, so --- like the paper --- we keep _seven_.
+`bm` (bonus-malus) dominates, followed by a gently declining body --- `ageph`, `long`, `lat`, `fuel`, `power`, `agec` --- and then a tail near zero (`coverage`, `fleet`, `use`, `sex`). The dashed line is the automatic elbow: because `bm` towers over everything, it is too conservative here and stops at one. But the body still sits clearly above the tail, so --- like the paper --- we keep _seven_.
 :::
 
 ## Pick the interactions {.smaller-plot}
@@ -91,7 +91,7 @@ model_anam.plot_interaction_importance()
 ```
 
 ::: {.content-visible unless-format="revealjs"}
-The plot shows how much each candidate pair improves the validation loss over the mains-only baseline, with the top six kept.
+The plot shows how much each candidate pair improves the validation loss over the mains-only baseline. The automatic elbow keeps only `long`:`lat`, but we keep the top six.
 :::
 
 ## Lock in choices and fit
@@ -135,7 +135,7 @@ model_anam.plot_effects(["ageph", "bm", "power"]);
 ```
 
 ::: {.content-visible unless-format="revealjs"}
-The `ageph` effect is U-shaped (young and older drivers are riskier), `bm` increases monotonically as we constrained it to, and higher `power` raises expected claims. Unlike the GLM's forced exponential-in-age curve, the NAM _learns_ the shape from the data while staying additive and hence interpretable. The axes are in the original units --- the model remembers its own preprocessing.
+The `ageph` effect is U-shaped (young and older drivers are riskier), `bm` increases monotonically as we constrained it to, and `power` is nearly flat. (Check the y-axes: `ageph` and `power` barely move on their own, because the `ageph`:`power` interaction carries most of their effect.) Unlike the GLM's forced exponential-in-age curve, the NAM _learns_ the shape from the data while staying additive and hence interpretable. The axes are in the original units --- the model remembers its own preprocessing.
 :::
 
 ```{python}
@@ -167,7 +167,7 @@ for x, v in enumerate(values):
     ax.annotate(f"×{np.exp(v):.2f}", (x, v), ha="center",
         va="bottom" if v >= 0 else "top",
         xytext=(0, 3 if v >= 0 else -3), textcoords="offset points")
-# Expand the bottom margin so the ×0.74 label on the negative bar isn't clipped.
+# Expand the bottom margin so the label on the negative bar isn't clipped.
 ymin, ymax = ax.get_ylim()
 ax.set_ylim(ymin - 0.1 * (ymax - ymin), ymax)
 ax.set_title("Effect of fuel type (categorical)");
@@ -175,12 +175,12 @@ ax.set_title("Effect of fuel type (categorical)");
 :::
 
 ::: {.content-visible unless-format="revealjs"}
-Diesel policies carry roughly double the baseline claim frequency (×2.0) while petrol sits below it (×0.74) --- a diesel-vs-petrol ratio of about ×2.7. This single categorical term turns out to be the _most_ important feature in the model (next slides), yet it never appears in the continuous shape-function plots; categoricals are handled by an embedding rather than an MLP, but read the same way --- $\exp(f_\text{fuel})$ is a multiplier on the expected count.
+Diesel policies carry a slightly higher claim frequency than the baseline (×1.07) while petrol sits just below it (×0.97) --- a diesel-vs-petrol ratio of about ×1.11. This single categorical term turns out to be one of the _most_ important features in the model (next slides), yet it never appears in the continuous shape-function plots; categoricals are handled by an embedding rather than an MLP, but read the same way --- $\exp(f_\text{fuel})$ is a multiplier on the expected count.
 :::
 
 ## The same curves, one honest scale {.smaller}
 
-Each panel above had its _own_ y-axis. Put the six continuous effects on a _shared_ scale and the picture changes: `agec` and `power` swing hard, while `ageph`, `lat` and `long` flatten to near-zero lines.
+Each panel above had its _own_ y-axis. Put the six continuous effects on a _shared_ scale and the picture changes: `agec` and `bm` swing the most, while `ageph`, `power`, `lat` and `long` flatten to near-zero lines.
 
 ```{python}
 #| code-fold: true
@@ -201,7 +201,7 @@ fig.supylabel("Partial effect (log-rate)");
 ```
 
 ::: {.content-visible unless-format="revealjs"}
-The free y-axes on the previous slides exaggerate the unimportant effects: a curve that only moves the log-rate by ±0.001 looks as structured as one that moves it by ±1. On a common scale, only `agec`, `power` (and `bm`, mildly) do real work; the wiggles in `ageph`, `lat` and `long` are essentially noise around zero.
+The free y-axes on the previous slides exaggerate the unimportant effects: a curve that only moves the log-rate by ±0.001 looks as structured as one that moves it by ±1. On a common scale, only `agec` and `bm` do real work; the wiggles in `ageph`, `power`, `lat` and `long` are essentially noise around zero.
 :::
 
 ## Which effects actually matter {.smaller}
@@ -244,7 +244,7 @@ ax.set_title("Importance");
 :::
 
 ::: {.content-visible unless-format="revealjs"}
-On this honest measure `fuel` leads, then `agec` and `power`, `bm` is small, and `lat`, `ageph`, `long` are negligible (×1.00). Contrast the naive _grid_ swing, which crowned `agec` at ×4.4 --- but that came entirely from its sparse, extrapolated tail beyond ~18 years (barely 1% of cars), which the data-weighted score correctly ignores. It also explains the earlier map: with the `lat`/`long` main effects near zero, the pairwise surface carries the whole spatial signal.
+On this honest measure `bm` leads, then `agec` and `fuel`, and `ageph`, `lat`, `power`, `long` are negligible (×1.00). Contrast the naive _grid_ swing, which crowned `agec` at ×5.2 --- but that came entirely from its sparse, extrapolated tail beyond ~18 years (barely 1% of cars), which the data-weighted score correctly ignores. It also explains the earlier map: with the `lat`/`long` main effects near zero, the pairwise surface carries the whole spatial signal.
 :::
 
 ## An interaction effect
