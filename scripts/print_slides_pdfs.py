@@ -3,27 +3,29 @@
 Convert the RevealJS decks to PDF with Reveal's own print-pdf mode.
 
 Replaces decktape_pdfs.py without the decktape Node.js package: each deck is
-loaded in headless Chrome with ?print-pdf appended, which makes Reveal lay
-every slide out as a fixed-size page (the deck's configured 1120x700), and
-Chrome's --print-to-pdf captures that print view. pdfMaxPagesPerSlide=1 is
+loaded in headless Chrome with ?print-pdf appended. Reveal lays each slide out
+inside the fixed Quarto content frame; the injected compositor places that
+frame on the complete 3744x2106 stage before Chrome captures it.
+pdfMaxPagesPerSlide=1 is
 passed through the query string (Reveal merges query params into its config)
 so an overflowing slide is clipped to one page, like decktape's screenshots.
 
-Differences from the decktape output: pages are the deck's 1120x700 rather
-than decktape's 1280x720 viewport, and text/vector graphics stay vector
+Differences from the decktape output: pages are the authored 3744x2106 stage
+rather than decktape's 1280x720 viewport, and text/vector graphics stay vector
 instead of being screenshot pixels — smaller files, selectable text.
 
-The output directory is served through a small local HTTP server that injects
-two print-layout fixes into each .slides.html before Chrome sees it:
-  1. Inject a script that restores Quarto's per-slide footers (image
+The output directory is served as-is through a small local HTTP server that
+rewrites each .slides.html on the fly before Chrome sees it:
+  1. Swap YouTube iframes for thumbnail <img> tags — iframes don't render
+     reliably under headless Chrome, leaving grey boxes in the PDF.
+  2. Inject a script that restores Quarto's per-slide footers (image
      attributions etc.), which Reveal's print view otherwise drops.
-  2. Inject a requestAnimationFrame shim, without which Reveal's print-view
-     setup stalls and prints one blank page (see RAF_SHIM_JS).
-(YouTube thumbnails and author-supplied print replacements are already embedded
-in the published deck by the print-media Quarto extension, so ordinary browser
-PDF export gets the same deterministic media as this automated path.)
+  3. Inject a requestAnimationFrame shim, without which Reveal's print-view
+     setup can stall and print one blank page (see RAF_SHIM_JS).
 (The menu icons that decktape had to hide with injected CSS are already
-hidden by Quarto's own html.print-pdf rules in print view.)
+hidden by Quarto's own html.print-pdf rules in print view, and annotate.js's
+buttons and ink layer by the matching rules in annotate.scss — which also
+means slide annotations don't reach these PDFs.)
 
 Config (environment variables):
   CHROME_PATH        path to the Chrome/Chromium binary (else common
@@ -32,6 +34,7 @@ Config (environment variables):
 
 Usage (post-render): reads QUARTO_PROJECT_OUTPUT_FILES.
 Usage (manual):      python scripts/print_slides_pdfs.py [docs/**/*.slides.html]
+
 """
 
 import concurrent.futures
@@ -42,13 +45,33 @@ import shutil
 import socketserver
 import subprocess
 import sys
+from pathlib import Path as _P
+from buildpaths import SITE_DIR, rendered
+from slide_thumbnails import slides as leaf_slides
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 from glob import glob
 from urllib.parse import quote
 
-OUTPUT_DIR = "docs"
+# Where Quarto put the rendered site. Read from the environment when this runs
+# as a post-render step, so a build sent elsewhere (`--output-dir`) serves its
+# own output directory: with this hardcoded to docs/, the local server was
+# rooted there while the deck paths pointed into the real output directory, so
+# every URL resolved outside the server root and 404'd.
+#
+# Quarto passes the directory as an absolute path but QUARTO_PROJECT_OUTPUT_FILES
+# as project-relative paths, and _collect_slides/convert compare the two with
+# os.path.relpath — so normalise to a relative path here.
+_ENV_OUTPUT_DIR = os.getenv("QUARTO_PROJECT_OUTPUT_DIR")
+OUTPUT_DIR = os.path.relpath(_ENV_OUTPUT_DIR) if _ENV_OUTPUT_DIR else str(SITE_DIR)
+
+YOUTUBE_IFRAME_RE = re.compile(
+    r'<iframe\b[^>]*\bsrc="https?://www\.youtube\.com/embed/([\w-]+)[^"]*"[^>]*>\s*</iframe>',
+    re.IGNORECASE,
+)
 
 # Make requestAnimationFrame resolve under --virtual-time-budget.
 #
@@ -57,19 +80,20 @@ OUTPUT_DIR = "docs"
 # actually appends the finished `.pdf-page` boxes to the document. rAF
 # callbacks only run when the compositor produces a frame, and under
 # --virtual-time-budget headless Chrome stops producing them once the page
-# goes idle — so that final callback never fires. Everything earlier in
-# activate() has already run (the @page rule is injected, the body is
-# resized), but no page is ever appended, and Chrome prints a single blank
+# goes idle — so on some decks that final callback never fires. Everything
+# earlier in activate() has already run (the @page rule is injected, the body
+# is resized), but no page is ever appended, and Chrome prints a single blank
 # page. Which decks lose depends on whether activate() started synchronously
-# at init or from the `load` event, so it looks arbitrary: it hit every deck
-# in this template, and in bigger courses only some decks failed until
-# several Chromes ran in parallel (PRINT_SLIDES_JOBS>1).
+# at init or from the `load` event, so it looks maddeningly arbitrary:
+# Admin/Exam-Revision/exam-revision.qmd failed every time while the lecture decks
+# passed, and lecture decks started failing too once several Chromes ran in
+# parallel (PRINT_SLIDES_JOBS>1).
 #
 # Routing rAF through setTimeout makes those awaits depend on the timer
 # queue, which --virtual-time-budget fast-forwards, so the chain always
 # completes. Injected into <head> so it is in place before reveal.js loads,
-# and gated on print-pdf so it only ever affects the copy this server hands
-# to Chrome, never the decks published to docs/. (Printing wants the layout
+# and gated on print-pdf so it only ever affects the throwaway print
+# snapshot, never the decks published to docs/. (Printing wants the layout
 # finished as fast as possible; there is no animation to keep smooth here.)
 RAF_SHIM_JS = """<script>
 (function () {
@@ -81,171 +105,10 @@ RAF_SHIM_JS = """<script>
 })();
 </script>"""
 
-# Quarto's per-slide footers (::: footer, used for image attributions) are
-# missing from Reveal's print view: in live mode the support plugin clones
-# the current slide's .footer up to the viewport on each slide change (the
-# in-slide copy stays hidden via `.reveal .slide .footer{display:none}`),
-# but that machinery is skipped when printing (`if (!isPrintView())`), so
-# nothing ever shows the footers. Recreate the effect per printed page:
-# copy each slide's own footer — or the deck's default footer, honouring
-# data-footer="false" — into its .pdf-page box, absolutely positioned at
-# the same 18px bottom offset the live footer uses (position:fixed, as the
-# live CSS has it, would repeat on every printed page instead).
-SHOW_FOOTERS_JS = """<script>
-(function () {
-  if (!/print-pdf/gi.test(window.location.search)) return;
-  function widenTo16x9() {
-    // Reveal sizes print pages to the deck (1120x700 + 10% margin = 1232x770,
-    // 16:10). Widen the @page and page boxes to 16:9 (1369x770) so the
-    // viewport background shows as a band on the right, matching the old
-    // decktape output at its 1280x720 viewport. Added after Reveal's own
-    // @page rule so it wins the cascade.
-    var pageW = Math.round(770 * 16 / 9);
-    var st = document.createElement('style');
-    // Also bring back the theme's yellow side bar: revealjs-style.scss hides
-    // it in print because the old 16:10 page margin (~56px) couldn't fit the
-    // 100px bar — the 16:9 page margin can. Appended last, so it wins.
-    st.textContent = '@page{size:' + pageW + 'px 770px;margin:0}' +
-      '.print-pdf .slide-background::after{display:block !important;width:100px !important;}';
-    document.head.appendChild(st);
-    document.body.style.width = pageW + 'px';
-    document.querySelectorAll('.pdf-page').forEach(function (page) {
-      page.style.width = pageW + 'px';
-      // A transform makes the page box monolithic for CSS fragmentation
-      // (the same reason decktape's live-view capture never lost content:
-      // Reveal's transform:scale() was in the ancestor chain). Without it,
-      // print fragmentation pushes any monolithic child that doesn't fit
-      // the remaining page space (an <img>, or a line of inline-block
-      // ::: columns) wholly onto the next page, where pdfMaxPagesPerSlide=1
-      // clips it to nothing. Each .pdf-page exactly fits one printed page,
-      // so as one monolithic unit its overflow is simply clipped in place —
-      // matching the live view.
-      page.style.transform = 'scale(1)';
-      // Re-centre the slide box in the widened page (Reveal positioned it
-      // for the old width), mirroring the live theme's centring in 16:9.
-      var slide = page.querySelector('section');
-      if (slide) {
-        slide.style.left = ((pageW - slide.offsetWidth) / 2) + 'px';
-        // Reveal offsets the section 35px down and stretches it to the page
-        // height, so its box crosses the printed page's bottom edge — which
-        // makes CSS fragmentation run inside it, pushing any monolithic
-        // child (<img>, inline-block ::: columns) that straddles the edge
-        // wholly onto the next page, where pdfMaxPagesPerSlide=1 clips it
-        // to nothing. Start the box at 0 instead and move it down with a
-        // transform: same visual position, but the box no longer crosses
-        // the page edge (and a transformed box is itself monolithic), so
-        // overflow is simply clipped in place like the live view.
-        var top = slide.offsetTop;
-        if (top > 0) {
-          slide.style.setProperty('top', '0px', 'important');
-          slide.style.setProperty(
-            'transform', 'translateY(' + top + 'px)', 'important'
-          );
-        }
-        // With the box inside the page, overflow:hidden makes the section a
-        // scroll container — monolithic in CSS fragmentation — so content
-        // taller than the page (e.g. a ::: columns line-box with a portrait
-        // image) is clipped in place rather than pushed. This needs an
-        // explicit height (auto would collapse the clip to the content).
-        //
-        // Height it to the deck's own slide height, not the page height: the
-        // page is taller by the print margin, and anything the theme anchors
-        // to the bottom of the slide (::: footer, Quarto's footnote <aside>,
-        // which is position:absolute; bottom:20px) follows the box it sits in.
-        // Stretching that box to the page pushed those asides below the
-        // printed page edge, so multi-line footnotes lost their last line.
-        var deckH = (window.Reveal && typeof Reveal.getConfig === 'function'
-          && Reveal.getConfig().height) || (page.clientHeight - 2 * top);
-        // Preserve Reveal's original page-height containing block for embeds
-        // that explicitly size themselves with a percentage height. Quarto's
-        // video shortcode emits `height="80%"`; after the print server swaps
-        // that iframe for a thumbnail, changing its containing block from the
-        // 770px print box to the 700px deck box makes Reveal's stretch/layout
-        // calculation cover the title and footer on that slide. Ordinary
-        // slides still use deckH so bottom-anchored footnotes stay in bounds.
-        var percentageHeightContent = Array.prototype.some.call(
-          slide.querySelectorAll('[height], [style]'),
-          function (el) {
-            var attr = (el.getAttribute('height') || '').trim();
-            var inline = (el.style && el.style.height || '').trim();
-            return /%$/.test(attr) || /%$/.test(inline);
-          }
-        );
-        var slideH = percentageHeightContent ? page.clientHeight : deckH;
-        slide.style.setProperty('height', slideH + 'px', 'important');
-        slide.style.setProperty('overflow', 'hidden', 'important');
-      }
-    });
-  }
-  function fixSlideNumbers() {
-    // Reveal's print view numbers pages with a flat counter (innerHTML=v++),
-    // ignoring the slideNumber format and data-visibility="uncounted" (the
-    // auto-agenda divider slides here). Recompute live-view numbers: the
-    // 1-based position among counted slides, formatted like SlideNumber's
-    // "c" / "c/t" markup. (Reveal's own getSlidePastCount/getTotalSlides
-    // can't be used — they query .slides>section, which the print view's
-    // .pdf-page wrappers no longer match.)
-    var format = window.Reveal && typeof Reveal.getConfig === 'function'
-      ? Reveal.getConfig().slideNumber : null;
-    if (format !== 'c' && format !== 'c/t') return;
-    var pages = Array.prototype.slice.call(document.querySelectorAll('.pdf-page'));
-    var entries = pages.map(function (page) {
-      var slide = page.querySelector('section');
-      return {
-        el: page.querySelector('.slide-number'),
-        uncounted: !!(slide && slide.getAttribute('data-visibility') === 'uncounted'),
-      };
-    });
-    var total = entries.filter(function (e) { return !e.uncounted; }).length;
-    var past = 0;
-    entries.forEach(function (e) {
-      var current = past + (e.uncounted ? 0 : 1);
-      if (e.el) {
-        // The spaces between spans render as "x / y", matching live view
-        // (Reveal's formatNumber template has whitespace between the spans).
-        e.el.innerHTML = '<span class="slide-number-a">' + current + '</span>' +
-          (format === 'c/t'
-            ? ' <span class="slide-number-delimiter">/</span> ' +
-              '<span class="slide-number-b">' + total + '</span>'
-            : '');
-      }
-      if (!e.uncounted) past++;
-    });
-  }
-  function placeFooters() {
-    var defaultFooter = document.querySelector('.footer-default');
-    document.querySelectorAll('.pdf-page').forEach(function (page) {
-      var slide = page.querySelector('section');
-      if (!slide) return;
-      var footer = slide.querySelector('.footer');
-      if (!footer && defaultFooter && slide.getAttribute('data-footer') !== 'false') {
-        footer = defaultFooter;
-      }
-      if (!footer) return;
-      var copy = footer.cloneNode(true);
-      copy.classList.remove('footer-default');
-      copy.style.cssText = 'display:block;position:absolute;bottom:18px;' +
-        'left:0;width:100%;text-align:center;font-size:18px;z-index:2;';
-      page.style.position = 'relative';
-      page.appendChild(copy);
-    });
-  }
-  // Reveal's print view is set up asynchronously (and fires pdf-ready when
-  // done); poll as a fallback in case Reveal was ready before this ran.
-  var done = false;
-  function run() {
-    if (!done) { done = true; widenTo16x9(); fixSlideNumbers(); placeFooters(); }
-  }
-  if (window.Reveal && typeof Reveal.on === 'function') {
-    Reveal.on('pdf-ready', run);
-  }
-  var ticks = 0;
-  var id = setInterval(function () {
-    if (document.querySelector('.pdf-page')) { run(); clearInterval(id); }
-    if (++ticks > 3000) clearInterval(id);
-  }, 10);
-})();
-</script>"""
+# The deck's own print fixes (slide-stage's print-view.html). Decks rendered by
+# this project already carry them; the Admin decks, with their own _quarto.yml, do not.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "_extensions", "Pat-Laub", "slide-stage", "print-view.html")) as _f:
+    PRINT_VIEW_HTML = _f.read().strip()
 
 
 def find_chrome():
@@ -270,6 +133,67 @@ def find_chrome():
 CHROME = find_chrome()
 
 
+# Download each video's thumbnail at most once per build and serve it from
+# this process: Chrome reliably paints same-origin images into the printed
+# PDF, whereas remote (i.ytimg.com) images loaded fine but were skipped
+# during print rasterisation of the large print-view document. The threaded
+# server may call this concurrently for the same id; a duplicate download is
+# harmless, and dict writes are atomic under the GIL.
+_thumbnail_cache = {}
+
+THUMBNAIL_PATH_PREFIX = "/__yt-thumb/"
+
+
+def _thumbnail_bytes(video_id):
+    """
+    Best available YouTube thumbnail for video_id, as JPEG bytes (or None).
+
+    maxresdefault.jpg is the highest resolution but 404s on many older videos;
+    hqdefault.jpg exists for every video.
+    """
+    if video_id not in _thumbnail_cache:
+        data = None
+        for name in ("maxresdefault", "hqdefault"):
+            url = f"https://i.ytimg.com/vi/{video_id}/{name}.jpg"
+            try:
+                req = urllib.request.Request(
+                    url, headers={"User-Agent": "Mozilla/5.0"}
+                )
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    if resp.status == 200:
+                        data = resp.read()
+                        break
+            except urllib.error.HTTPError:
+                continue  # maxresdefault missing (404) -> try hqdefault
+            except urllib.error.URLError:
+                break  # network hiccup -> give up; the <img> will 404
+        _thumbnail_cache[video_id] = data
+    return _thumbnail_cache[video_id]
+
+
+def _replace_youtube_iframe(match):
+    full = match.group(0)
+    video_id = match.group(1)
+    # Give the <img> the iframe's box (width/height are usually percentages
+    # like 100%/80%). Without an explicit height the thumbnail renders at its
+    # natural ~700px and no longer fits under the slide heading; an <img> is
+    # monolithic in print fragmentation, so one that crosses its page
+    # boundary is pushed to the next page, where the .pdf-page's
+    # overflow:hidden clips it — it silently vanishes from the PDF (along
+    # with everything after it on the slide).
+    styles = []
+    for prop in ("width", "height"):
+        val = re.search(rf'{prop}="(\d+%?)"', full)
+        if val:
+            size = val.group(1)
+            styles.append(f"{prop}:{size if size.endswith('%') else size + 'px'}")
+    styles.append("object-fit:contain")
+    return (
+        f'<img src="{THUMBNAIL_PATH_PREFIX}{video_id}.jpg"'
+        f' style="{";".join(styles)}" alt="YouTube thumbnail">'
+    )
+
+
 class RewritingHandler(http.server.SimpleHTTPRequestHandler):
     # Silence per-request access logging — with several Chrome instances
     # hitting the server in parallel it just floods the terminal.
@@ -288,6 +212,18 @@ class RewritingHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split('?', 1)[0].split('#', 1)[0]
+        if path.startswith(THUMBNAIL_PATH_PREFIX) and path.endswith('.jpg'):
+            video_id = path[len(THUMBNAIL_PATH_PREFIX):-len('.jpg')]
+            data = _thumbnail_bytes(video_id)
+            if data is None:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/jpeg')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if path.endswith('.slides.html'):
             fs_path = self.translate_path(path)
             try:
@@ -297,10 +233,11 @@ class RewritingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_error(404)
                 return
             text = body.decode('utf-8', errors='replace')
+            text = YOUTUBE_IFRAME_RE.sub(_replace_youtube_iframe, text)
             if RAF_SHIM_JS not in text and '<head>' in text:
                 text = text.replace('<head>', f'<head>{RAF_SHIM_JS}', 1)
-            if SHOW_FOOTERS_JS not in text and '</body>' in text:
-                text = text.replace('</body>', f'{SHOW_FOOTERS_JS}</body>', 1)
+            if 'function fitPagesToDeck' not in text and '</body>' in text:
+                text = text.replace('</body>', f'{PRINT_VIEW_HTML}</body>', 1)
             body = text.encode('utf-8')
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
@@ -311,11 +248,18 @@ class RewritingHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
 
+class PrintServer(socketserver.ThreadingTCPServer):
+    # The default backlog of 5 resets connections when several Chromes load
+    # decks at once, and each reset file is silently missing from its PDF.
+    request_queue_size = 128
+    daemon_threads = True
+
+
 def start_local_server(directory):
     handler_class = lambda *args, **kwargs: RewritingHandler(
         *args, directory=directory, **kwargs
     )
-    server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler_class)
+    server = PrintServer(("127.0.0.1", 0), handler_class)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
     return server, f"http://127.0.0.1:{port}"
@@ -345,34 +289,24 @@ def _pdf_page_count(path):
         return 0
 
 
-def _deck_slide_count(path):
-    """Number of <section> tags in the deck file — an upper bound on slides."""
-    try:
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
-            return len(re.findall(r"<section\b", f.read()))
-    except OSError:
-        return 0
-
-
 def print_to_pdf(url, output, timeout=240, deck=None, attempts=3):
     """Print the deck at `url` (already in print-pdf mode) to `output`.
 
-    A safety net for the blank-page failure RAF_SHIM_JS fixes: if Chrome ever
-    still captures the page before Reveal lays out the print view, the PDF is
-    a single blank page. Detect that signature (a one-page PDF for a
-    multi-section deck) and retry after a short settle delay; accept the last
-    attempt either way, warning so the deck can be re-run.
+    A PDF with fewer pages than the deck has slides was captured before Reveal
+    finished its print view, or without some of its files. Retry it; accept
+    the last attempt either way, warning so the deck can be re-run.
     """
-    expected = _deck_slide_count(deck) if deck else 0
+    expected = leaf_slides(_P(deck)) if deck else 0
     for attempt in range(1, attempts + 1):
         _print_once(url, output, timeout)
-        if expected <= 1 or _pdf_page_count(output) > 1:
+        pages = _pdf_page_count(output)
+        if pages >= expected:
             return output
         if attempt < attempts:
             time.sleep(2)
     print(
-        f"warning: {output} has 1 page but the deck has ~{expected} "
-        "sections — the PDF may be blank; re-run the script to redo it."
+        f"warning: {output} has {pages} pages but the deck has {expected} "
+        "slides; re-run the script to redo it."
     )
     return output
 
@@ -454,16 +388,13 @@ def _collect_slides():
          when this runs as a post-render step.
       3. Neither — default to every .slides.html under the output directory.
     """
-    if len(sys.argv) > 1:
+    args = sys.argv[1:]
+    if args:
         candidates = []
-        for arg in sys.argv[1:]:
+        for arg in args:
             candidates.extend(glob(arg, recursive=True) or [arg])
     else:
-        env = os.getenv("QUARTO_PROJECT_OUTPUT_FILES", "")
-        if env.strip():
-            candidates = env.split("\n")
-        else:
-            candidates = glob(f"{OUTPUT_DIR}/**/*.slides.html", recursive=True)
+        candidates = rendered() or glob(f"{OUTPUT_DIR}/**/*.slides.html", recursive=True)
 
     slides = []
     for path in candidates:
@@ -475,9 +406,9 @@ def _collect_slides():
 
 def main():
     # The progress lines use ✓/✗, which a Windows console running the legacy
-    # cp1252 code page cannot encode: printing one raises UnicodeEncodeError
-    # from inside the results loop, and the except branch then dies on ✗ too,
-    # so a perfectly good render ends in a traceback.
+    # cp1252 code page cannot encode: printing one raised UnicodeEncodeError
+    # from inside the results loop, and the except branch then died on ✗ too,
+    # so a perfectly good render ended in a traceback.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -497,9 +428,11 @@ def main():
         )
         return
 
-    # Sequential by default — each conversion only takes a few seconds now;
-    # set PRINT_SLIDES_JOBS=N to run several Chromes in parallel.
-    max_workers = int(os.getenv("PRINT_SLIDES_JOBS", "1"))
+    # One Chrome per core, up to four: a full render prints two dozen decks and
+    # doing that serially is minutes of the render's wall clock. Override with
+    # PRINT_SLIDES_JOBS=N (1 to debug a single deck's output).
+    max_workers = int(os.getenv("PRINT_SLIDES_JOBS", "0")) or \
+        max(1, min(4, os.cpu_count() or 1, len(slides_files)))
 
     server, url_base = start_local_server(OUTPUT_DIR)
 

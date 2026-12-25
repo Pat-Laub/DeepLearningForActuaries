@@ -2,7 +2,7 @@ project:
   title: "Deep Learning for Actuaries"
   type: website
   render:
-    - "*.qmd"
+    - "**/*.qmd"
     - "!*.ipynb"
     - "!*.md"
     - "!Admin/"
@@ -11,7 +11,8 @@ project:
     - scripts/move_color_scheme_toggle.py
     - scripts/collapse_sidebar_sections.py
     - scripts/print_slides_pdfs.py
-    - scripts/compress_pdfs.py
+    - uv run --with pymupdf scripts/compress_pdfs.py
+    - python3 scripts/slide_thumbnails.py
 
 website:
   title: "Deep Learning for Actuaries"
@@ -78,8 +79,8 @@ website:
 format:
   html:
     theme:
-      light: [serif, fonts.scss, shared.scss, html-style.scss]
-      dark: [serif, fonts.scss, shared.scss, html-style.scss, html-style-dark.scss]
+      light: [fonts.scss, shared.scss, html-style.scss]
+      dark: [fonts.scss, shared.scss, html-style.scss, html-style-dark.scss]
     respect-user-color-scheme: true
     toc: true
     toc-depth: 3
@@ -92,36 +93,40 @@ format:
       - at: post-render
         path: filters/deterministic-html.lua
 
-  revealjs:
+  slide-stage-revealjs:
     output-ext: "slides.html"
     # Keep slide decks out of the website's search index — the site search
     # should send students to the reading page, not into a slide deck. The
     # decks stay reachable through each page's "Other Formats" links.
     search: false
-    theme: [serif, fonts.scss, shared.scss, revealjs-style.scss]
+    # The stage, its geometry and the reveal.js fixes come from the slide-stage
+    # extension, the UNSW look from unsw-theme and the drawing tools from
+    # annotate. All three are shared with other courses; see the README.
+    theme: [fonts.scss, unsw-theme/unsw-theme.scss, shared.scss, revealjs-style.scss, _extensions/Pat-Laub/annotate/annotate.scss]
     controls: true
+    # Arrows and corner buttons show only while the mouse moves; a touch screen
+    # always shows them.
+    stage-chrome: auto-hide
+    progress-pop: true
+    # Prebaked thumbnails (scripts/slide_thumbnails.py) for the overview grid:
+    # reveal's own overview runs a long deck out of memory on an iPad.
+    deck-thumbs: true
     controls-tutorial: true
+    controls-layout: bottom-right
     navigation-mode: linear
-    logo: unsw-logo.png
+    # No blackout on V, B or . -- too easy to bump.
+    pause: false
+    logo: unsw-theme/unsw-logo.png
     transition: none
     slide-number: c/t
     preview-links: false
-    margin: 0.10
-    width: 1120
-    height: 700
-    title-slide-attributes:
-      data-background-image: /title-background.svg
-      data-background-size: contain
-      data-background-position: center
-    chalkboard:
-      transition: 1
-      boardmarker-width: 4
-      grid: false
-    history: false
     code-annotations: none
-    include-after-body:
-      file: reveal-fixes.html
+    annotate:
+      # Save the annotated slides through Chrome's own print of the deck.
+      pdf: print
+      delay: 0
     filters:
+      - annotate
       - reveal-auto-agenda
       - at: post-render
         path: _extensions/print-media/print-media.lua

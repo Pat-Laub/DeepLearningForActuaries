@@ -3,11 +3,10 @@
 # Check what's missing with: brew bundle check
 #
 # Note: Quarto and the Python toolchain (uv) are expected to be installed
-# separately — see README.md. The decktape CLI is an npm package, not a brew
-# formula, so install it with `npm install -g decktape` (Node is installed here).
+# separately — see README.md.
 
 brew "graphviz"     # diagram rendering
-brew "ghostscript"  # PDF compression in scripts/compress_pdfs.py
+brew "poppler"      # slide overview thumbnails in scripts/slide_thumbnails.py
 
 # A LaTeX distribution is required too. The lightweight cross-platform route is
 # `quarto install tinytex` (see README.md). Uncomment the next line instead if

@@ -1,278 +1,126 @@
 /*-- scss:defaults --*/
 
-$body-bg: #ffffff;
-$link-color: #d94827;
-
-$presentation-font-size-root: 28px;
-$presentation-heading-font-weight: 400;
-
-$mainColor: #383D3D;
-$headingColor: #383D3D;
+// Keep the line and column capacity these decks were written for: 40 x 25 em,
+// from 1120 x 700 at 28px.
+$presentation-font-size-root: 75px;
+$presentation-font-smaller: 0.7;
 
 /*-- scss:rules --*/
 
-#title-slide {
-    .subtitle {
-        margin-top: 1.5rem;
-        margin-bottom: 0;
-    }
-}
+// The stage is 3744 x 2106 and scaled down as a whole, so lengths here are
+// about three times what they look like on screen.
 
-.katex { font-size: 1.0em !important; }
-
-/* Reveal makes lists inline-block, so display equations inside list items are
-   centred within the shrink-wrapped list rather than the slide. Make only lists
-   containing display math full-width, then centre the display math within them. */
+// Reveal makes lists inline-block, so display equations inside list items are
+// centred within the shrink-wrapped list rather than the slide. Make only
+// lists containing display maths block-level. Do not force width: 100%: an
+// indented nested list would then extend past its parent's right edge.
 .reveal .slide ol:has(.math.display),
-.reveal .slide ul:has(.math.display),
-.reveal .slide ol:has(.katex-display),
-.reveal .slide ul:has(.katex-display) {
-    display: block;
-    width: 100%;
-    box-sizing: border-box;
+.reveal .slide ul:has(.math.display) {
+  display: block;
+  width: auto;
 }
 
-.reveal .slide li .math.display,
-.reveal .slide li .katex-display {
-    display: block;
-    text-align: center !important;
+.reveal .slide li .math.display {
+  display: block;
+  text-align: center !important;
 }
 
-/* Bring code block font size closer to body text (default is .55em) */
-.reveal pre {
-    font-size: 0.7em;
-}
-
-/* Add some space around the code chunks */
 .cell-code {
-    margin: 10px !important;
-}
-
-/* Make sure the code outputs aren't too big vertically */
-.cell-output {
-    max-height: 600px !important;
-    overflow-y: auto !important;
-}
-
-.reveal h1 {
-    text-align: center;
-}
-
-.reveal section img {
-    border: 0px;
-    padding: 10px;
-    /* box-shadow: 0 0 10px rgb(0 0 0 / 15%) */
-}
-
-/* In the R/Python tabsets, make the font for these options smaller. */
-.reveal .panel-tabset .panel-tabset-tabby li a {
-    font-size: 0.7em;
-}
-
-/* This is for executed blocks, like: ```{python} ... */
-.reveal pre code code {
-    max-height: 600px !important;  
-    // overflow-x: hidden !important;
-    // white-space: pre-wrap !important;
-}
-
-/* This is for unexecuted blocks, like: ```python ... */
-.reveal pre.sourceCode code {
-    max-height: 600px !important; 
+  margin: 30px !important;
 }
 
 .reveal div.sourceCode {
-    // Disable border
-    border: 0px !important;
+  border: 0 !important;
 }
 
-.reveal .slide-background-content {
-    width: 90%;
-    background-size: contain;
+// Reveal stops printed output at 400px, which was over half of a slide 700 high.
+.reveal .cell-output pre code {
+  max-height: 1100px;
 }
 
-// The title SVG must be centred against the full slide, not the 90%-wide
-// ordinary background box above.
-.reveal .slide-background.quarto-title-block .slide-background-content {
-    width: 100%;
+// Pictures and plots have the pixel sizes that suited a slide 1120 wide.
+.reveal section img {
+  border: 0;
+  box-sizing: border-box;
+  max-height: 1370px;
+  max-width: 95%;
+  object-fit: contain;
+  padding: 30px;
+
+  &:not(.r-stretch) {
+    zoom: 2.743;
+    max-height: 500px;
+    padding: 11px;
+  }
+}
+
+.reveal .cell-output-display img:not(.r-stretch) {
+  max-height: 400px;
+}
+
+.reveal svg.mermaid-js {
+  zoom: 2.743;
+}
+
+// A transform, as Plotly misplaces the pointer under zoom.
+.reveal .cell-output-display > div:has(> .plotly-graph-div) {
+  margin-bottom: 871px;
+  transform: scale(2.743);
+  transform-origin: top left;
+}
+
+// Fit as many of a wide data frame's columns as the slides always have.
+.reveal .slides table.dataframe {
+  th,
+  td {
+    padding-left: 0.5em;
+    padding-right: 0.5em;
+  }
+}
+
+// For slides with a lot of text or code around the plots.
+.reveal .slide.smaller-plot .cell-output-display img {
+  max-height: 260px;
+}
+
+.reveal .slide.entity-fit .entities {
+  font-size: 0.78em;
+  line-height: 1.7 !important;
+}
+
+.reveal .slide.entity-fit .entity {
+  margin: 0 0.15em !important;
+  padding: 0.3em 0.45em !important;
+}
+
+// Quarto keeps a long bibliography scrollable by default. The lecture PDF
+// cannot scroll, so fit the complete list on its appendix slide as well.
+.reveal .slide #refs {
+  font-size: 0.72em;
+  line-height: 1.08;
+}
+
+// In the R/Python tabsets, make the option labels smaller.
+.reveal .panel-tabset .panel-tabset-tabby li a {
+  font-size: 0.7em;
 }
 
 .aligned-column {
-    vertical-align: middle !important;
+  vertical-align: middle !important;
 }
 
 // Lift the second column up beside the title.
 // Usage: `## My Title {.title-col2}` on a two-column slide.
 .reveal .slide.title-col2 {
-    > h2 {
-        width: 50%;
-    }
-    > .columns > .column:nth-child(2) {
-        position: absolute;
-        top: 0;
-        right: 0;
-        width: 50%;
-    }
-}
+  > h2 {
+    width: 50%;
+  }
 
-// Geometry of the yellow bar in the empty margin to the right of the slide.
-//
-// Reveal centres the `--slide-width` (1120px) slide, scaled by `--slide-scale`,
-// inside the `--viewport-width` viewport (the scale already folds in the 10%
-// `margin`, and depends on BOTH the viewport width and height). So the empty
-// margin on each side is `(viewport-width - slide-width * slide-scale) / 2`, and
-// a bar pinned to the viewport's right edge only clears the slide while it is no
-// wider than that margin.
-//
-// Reveal keeps these custom properties current on every resize/zoom, so we can
-// track the geometry exactly, which a plain `max-width` query cannot do: the
-// margin depends on the viewport *height* too, via the scale.
-//
-// The bar takes its full $bar-width whenever the margin can hold it, and
-// otherwise shrinks to exactly fill the margin. That matters on 4:3 tablets:
-// whenever the viewport is narrower than the slide's 16:10 aspect the scale is
-// set by the width, which pins the margin at 5% of the viewport width. An iPad
-// Pro 12.9" (1366 CSS px wide) therefore only ever offers a 68px margin, and
-// would need a 2000px-wide viewport to earn the full bar. Below $bar-min the
-// remaining sliver reads as a rendering artefact rather than a design element,
-// so drop it; the `* 1000` turns that test into a near-instant step.
-$bar-width: 100px;
-$bar-min: 24px;
-
-.reveal-viewport {
-    --bar-margin: calc(
-        (var(--viewport-width, 100vw) - var(--slide-width, 1120px) * var(--slide-scale, 1)) / 2
-    );
-    --bar-width: clamp(
-        0px,
-        calc((var(--bar-margin) - #{$bar-min}) * 1000),
-        min(var(--bar-margin), #{$bar-width})
-    );
-}
-
-.slide-background::after {
-    content: "";
+  > .columns > .column:nth-child(2) {
     position: absolute;
     top: 0;
     right: 0;
-    height: 100%;
-    background: #fedc00;
-    width: var(--bar-width, #{$bar-width});
+    width: 50%;
+  }
 }
 
-// The logo sits inside the yellow bar, so it has to scale along with it: at the
-// 80px cap it is 79px wide, which together with the 7px offset already needs
-// 86px of a 100px bar. Sizing both as a fraction of the bar keeps the logo in
-// the same proportion to it at every width, and reproduces exactly today's
-// 80px/7px on a full-width bar. When the bar is too narrow to be drawn at all
-// the logo floats over the slide instead and has nothing to fit inside, so keep
-// it full size — the second branch, selected by the `--bar-width` step trick.
-.reveal .slide-logo {
-    max-height: clamp(
-        calc(var(--bar-width, #{$bar-width}) * 0.8),
-        calc((#{$bar-min} - var(--bar-margin)) * 1000),
-        80px
-    ) !important;
-    right: clamp(
-        calc(var(--bar-width, #{$bar-width}) * 0.07),
-        calc((#{$bar-min} - var(--bar-margin)) * 1000),
-        7px
-    ) !important;
-}
-
-// Print / PDF view (`?view=print`, which adds `.print-pdf` to <html>) uses a
-// paged layout: reveal does NOT set the --slide-scale / --viewport-width custom
-// properties above, and each slide is placed on a page only ~10% wider than the
-// slide itself (a fixed ~56px margin per side). That is narrower than the 100px
-// bar, so — by the same "only show it if it fits" rule — hide it here. Without
-// this the rule above falls back to `100vw` (the print window width) and the bar
-// reappears and overlaps the content. The title polygon is a background image,
-// not this pseudo-element, so it is unaffected. Pin `--bar-width` too, so the
-// logo keeps its full size in print rather than scaling itself to a bar width
-// derived from those meaningless fallbacks. `.print-pdf` sits on <html>, so this
-// has to re-declare the property on the same element as the rule above (<body>)
-// to win over it, not merely inherit.
-.print-pdf .reveal-viewport {
-    --bar-width: #{$bar-width};
-}
-.print-pdf .slide-background::after {
-    display: none !important;
-}
-
-// In overview mode the thumbnails are packed at the logical 16:10 aspect with
-// no side margin, so the fixed-width yellow bar overlaps the content. Hide the
-// strip on ordinary slides so it doesn't cover the preview, but keep it on the
-// first slide of each stack (the H1 `.level1` section dividers) so the thumbnail
-// grid still reads as a styled deck rather than looking naked. Reveal copies
-// each section's class onto its generated `.slide-background`, so `.level1`
-// reliably marks the first slide of every stack. The title slide's yellow shape
-// is a `data-background-image` (see below), which reveal renders in the overview
-// thumbnails automatically, so it needs no rule here.
-.reveal.overview .slide-background::after {
-    display: none !important;
-}
-.reveal.overview .slide-background.level1::after {
-    display: block !important;
-}
-// Hide the floating logo (a single fixed element) in overview.
-.reveal.overview .slide-logo {
-    display: none !important;
-}
-
-// reveal.js centres `.center` slides (the title slide and the section title
-// slides) by measuring their content and setting an inline `top` offset from
-// JavaScript — but only on slides it has actually laid out. Slides not yet
-// visited never get that offset, so in overview mode their text sits at the
-// top of the preview cell instead of the middle. While overview is open,
-// centre them with flexbox instead: the section spans the full cell height
-// and flex does the centring, with `top: 0` neutralising any JS offset
-// already applied to visited slides (`!important` beats inline styles). The
-// `display` override also beats reveal's inline `display` used for lazy
-// loading, which is safe here because far-away slides stay invisible via
-// reveal's own opacity/transform rules.
-.reveal.overview .slides section.center {
-    display: flex !important;
-    flex-direction: column;
-    justify-content: center;
-    top: 0 !important;
-    height: 100%;
-}
-
-// The yellow shape behind the title slide is a proper reveal background image,
-// set via `title-slide-attributes` in _quarto.yml (data-background-image:
-// /title-background.svg, size: contain). `contain` scales it uniformly, so it
-// keeps its aspect ratio and shrinks proportionally as the window narrows —
-// unlike the old CSS `clip-path` polygon, whose percentage points distorted
-// horizontally when the background box changed shape. The SVG viewBox is 16:9
-// (1920x1080) so it reproduces the previous look exactly on a widescreen.
-
-// In reveal-js you can have code that folds away to be hidden.
-// This will remove the button which lets you hide or reveal the code.
-// So if the code is hidden, it will stay hidden, and if it is shown, it will stay shown.
-// The html version will still have the button to hide or show the code.
-.code-fold > summary {
-    display: none;
-}
-// The <details> element is a block that still occupies space when closed even though
-// its <summary> is hidden above. Collapse it entirely so it leaves no blank gap.
-details.code-fold:not([open]) {
-    display: none;
-}
-
-// Entering annotation mode (`c`) dims the slide: the chalkboard plugin sets a
-// grey inline background on the notes canvas. Keep it clear so ink lands on an
-// undimmed slide. Must be !important to beat the plugin's inline style, and
-// scoped to #notescanvas so the chalkboard proper (`b`) keeps its texture.
-#notescanvas {
-    background: transparent !important;
-}
-
-// The left bar on blockquotes extends too far above/below the text.
-// The bar spans the blockquote's padding-box, so trim the vertical
-// padding and zero the first/last paragraph's outer margins.
-.reveal blockquote {
-    padding-top: 0.2rem;
-    padding-bottom: 0.2rem;
-    p:first-child { margin-top: 0; }
-    p:last-child { margin-bottom: 0; }
-}

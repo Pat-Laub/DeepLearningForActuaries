@@ -18,13 +18,28 @@ If you prefer not to activate the environment in your shell, you can still run c
 
 The [reveal-auto-agenda](https://github.com/andrie/reveal-auto-agenda#readme) extension (which automatically generates the `agenda` slides inside the reveal.js slides from the header structure) is bundled in `_extensions/`, so there's no install step. To refresh it to the latest upstream version, run `quarto update andrie/reveal-auto-agenda` from the repository root (or `quarto add andrie/reveal-auto-agenda` to re-add it if the folder is ever removed).
 
-You'll also need a few system tools that aren't Python packages: [GraphViz](https://graphviz.org/) (for diagram rendering) and [Ghostscript](https://www.ghostscript.com/) (used by `scripts/compress_pdfs.py` to shrink the slide PDFs; rendering still works without it, but you'll see a "Ghostscript (gs) not found" warning and the PDFs won't be compressed). On macOS with [Homebrew](https://brew.sh/) you can install both via the included `Brewfile`:
+The slides also use three extensions shared with other courses, each copied into this repository as a git subtree, so there's no install step for these either:
+
+| Folder | What it does |
+|---|---|
+| `_extensions/Pat-Laub/slide-stage` | [slide-stage](https://github.com/Pat-Laub/slide-stage): the fixed 16:9 stage, the slide overview and the reveal.js fixes |
+| `_extensions/Pat-Laub/annotate` | [annotate](https://github.com/Pat-Laub/annotate): drawing on the slides (press <kbd>D</kbd>) and saving an annotated PDF |
+| `unsw-theme` | the UNSW colours, yellow rail, title slide and logo |
+
+Don't edit these copies; styles for this course alone go in `revealjs-style.scss`. To take a newer release (this needs a clean working tree):
+
+```shell
+git subtree pull --squash --prefix _extensions/Pat-Laub/slide-stage https://github.com/Pat-Laub/slide-stage dist-v0.11.1
+git subtree pull --squash --prefix _extensions/Pat-Laub/annotate https://github.com/Pat-Laub/annotate annotate-dist-v0.53.0
+```
+
+You'll also need a few system tools that aren't Python packages: [GraphViz](https://graphviz.org/) (for diagram rendering), [Poppler](https://poppler.freedesktop.org/) (for the thumbnails in the slide overview) and Google Chrome (to print the slide PDFs). Rendering still works without the last two, but skips the thumbnails or PDFs. On macOS with [Homebrew](https://brew.sh/) you can install the first two via the included `Brewfile`:
 
 ```shell
 brew bundle
 ```
 
-On other platforms install them through your package manager, e.g. `apt install graphviz ghostscript`.
+On other platforms install them through your package manager, e.g. `apt install graphviz poppler-utils`.
 
 A LaTeX/TeX distribution is also required (some figures are built from `.tex` sources and PDF output goes through LaTeX). The recommended option is Quarto's bundled TinyTeX — it's smaller (~200 MB) and auto-installs any extra LaTeX packages on demand:
 
@@ -45,3 +60,5 @@ For a more targeted render of a specific lecture, run:
 ```shell
 uv run quarto render Lectures/ai-and-deep-learning.qmd
 ```
+
+Rendering runs the code twice (for the page and for the slides) and keeps the results in `.jupyter_cache` until the code in that file changes. Add `--cache-refresh` after changing something the code reads, such as `Lectures/setup.py`.

@@ -1201,8 +1201,12 @@ Bin each claim's key dates into quarters, and sort the claims into groups:
 # that finalise inside this steady-state window, not those that merely start in it.
 T_START, T_END = 60, 100
 
-claims["notif_qtr"] = np.ceil(claims["occurrence_time"] + claims["notidel"]).astype(int)
-claims["final_qtr"] = np.ceil(claims["occurrence_time"] + claims["notidel"] + claims["setldel"]).astype(int)
+claims["notif_qtr"] = np.ceil(
+    claims["occurrence_time"] + claims["notidel"]
+).astype(int)
+claims["final_qtr"] = np.ceil(
+    claims["occurrence_time"] + claims["notidel"] + claims["setldel"]
+).astype(int)
 
 notif, final = claims["notif_qtr"], claims["final_qtr"]
 is_ibnr = notif > T_END
@@ -1391,7 +1395,10 @@ cat_cols = ["Legal Representation", "Injury Severity", "Age of Claimant"]
 def make_preprocessor(with_estimate):
     dollars = dollar_cols + (["Estimate"] if with_estimate else [])
     return ColumnTransformer([
-        ("dollars", make_pipeline(FunctionTransformer(np.log1p, feature_names_out="one-to-one"), MinMaxScaler()), dollars),
+        ("dollars", make_pipeline(
+            FunctionTransformer(np.log1p, feature_names_out="one-to-one"),
+            MinMaxScaler(),
+        ), dollars),
         ("numeric", MinMaxScaler(), numeric_cols),
         ("categorical", OneHotEncoder(drop="first", sparse_output=False), cat_cols),
     ])
