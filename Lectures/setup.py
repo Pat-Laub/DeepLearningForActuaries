@@ -19,6 +19,9 @@ os.environ['CUDA_VISIBLE_DEVICES'] = ''
 # Deterministic Quarto rendering (Deno seed)
 os.environ['QUARTO_DENO_EXTRA_OPTIONS'] = '--seed=2026'
 
+# Don't ask Hugging Face to convert old models; a failed request prints a traceback
+os.environ['DISABLE_SAFETENSORS_CONVERSION'] = '1'
+
 # Deterministic Python hashing
 os.environ['PYTHONHASHSEED'] = '0'
 
