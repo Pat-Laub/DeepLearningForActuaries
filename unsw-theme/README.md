@@ -29,21 +29,17 @@ format:
       - _extensions/Pat-Laub/annotate/annotate.scss
 ```
 
-For the course's web pages, `unsw-web.scss` has the same colours, and
-`unsw-web-dark.scss` turns them into a dark page:
+For the course's web pages, `unsw-web.scss` puts the same colours on the
+`Pat-Laub/reading-page` extension, whose dark page is already a quiet blue-grey:
 
 ```yaml
 format:
   html:
     theme:
-      light: [unsw-theme/unsw-web.scss, course.scss]
-      dark: [unsw-theme/unsw-web.scss, course.scss, unsw-theme/unsw-web-dark.scss]
+      light: [_extensions/Pat-Laub/reading-page/reading-page.scss, unsw-theme/unsw-web.scss]
+      dark: [_extensions/Pat-Laub/reading-page/reading-page.scss, unsw-theme/unsw-web.scss, _extensions/Pat-Laub/reading-page/reading-page-dark.scss]
     respect-user-color-scheme: true
 ```
-
-Every text colour has a contrast of at least 4.5 to 1 with what is behind it.
-Quarto lays the dark page's rules over the light one's, so where `course.scss`
-sets a colour it needs both: `if($web-dark, #9bbbd7, #0055cc)`.
 
 It is look only: course content classes (Beamer compatibility, solutions,
 theorem environments) belong to the course that uses them.
