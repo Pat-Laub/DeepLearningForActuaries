@@ -114,6 +114,6 @@ function Pandoc(doc)
     RawInline = raw,
     RawBlock = raw,
   })
-  doc.blocks:insert(pandoc.RawBlock('html', script))
+  quarto.doc.include_text('after-body', script)
   return doc
 end
