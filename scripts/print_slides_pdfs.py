@@ -105,9 +105,9 @@ RAF_SHIM_JS = """<script>
 })();
 </script>"""
 
-# The deck's own print fixes (slide-stage's print-view.html). Decks rendered by
+# The deck's own print fixes (lecture-slides' print-view.html). Decks rendered by
 # this project already carry them; the Admin decks, with their own _quarto.yml, do not.
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "_extensions", "Pat-Laub", "slide-stage", "print-view.html")) as _f:
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "_extensions", "Pat-Laub", "lecture-slides", "print-view.html")) as _f:
     PRINT_VIEW_HTML = _f.read().strip()
 
 

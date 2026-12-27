@@ -5,7 +5,7 @@ Reveal's own overview lays every slide out as a live DOM subtree scaled down.
 On an iPad that is what kills the WebContent process: the authored canvas is
 3744x2106, a lecture deck has fifty of them, and opening the grid in the middle
 of one was reaching 5.4 GB. The grid does not need live slides -- it needs
-pictures of them -- so slide-stage shows these instead, and never transforms a
+pictures of them -- so lecture-slides shows these instead, and never transforms a
 section at all.
 
 The pictures come from the print-pdf capture scripts/print_slides_pdfs.py has
@@ -16,7 +16,7 @@ slide with every fragment revealed -- which is the state the overview wants.
 
 Writes `<deck>.slides.thumbs/001.jpg ...` beside the deck, plus an `index.json` the
 deck fetches when the grid is first opened. That file carries the page count;
-slide-stage compares it against the number of slides in the live DOM and falls
+lecture-slides compares it against the number of slides in the live DOM and falls
 back to reveal's own overview if they disagree, so a stale directory shows no
 pictures rather than the wrong ones.
 
@@ -51,7 +51,7 @@ def slides(deck):
 
     A deck printed with `pdf-separate-fragments: true` gets a page per overlay
     rather than per slide, so its pages do not line up and its pictures would
-    be a confident, wrong map. slide-stage refuses a directory that disagrees
+    be a confident, wrong map. lecture-slides refuses a directory that disagrees
     with the deck; this is the same check made here, so the images are never
     written -- and the deck is named rather than silently skipped.
     """
@@ -80,7 +80,7 @@ def pages(pdf):
 def render(deck):
     """Fill `<deck>.thumbs/` from the deck's PDF. Returns a status line.
 
-    The directory drops only the final `.html`, which is the rule slide-stage
+    The directory drops only the final `.html`, which is the rule lecture-slides
     applies to `location.pathname` to find it: `preprocessing.slides.html` reads
     from `preprocessing.slides.thumbs/`.
     """
@@ -151,7 +151,7 @@ def main():
         print("slide_thumbnails: no .slides.html files.")
         return
     if not shutil.which("pdftoppm"):
-        # The decks still work: slide-stage falls back to reveal's overview
+        # The decks still work: lecture-slides falls back to reveal's overview
         # wherever a .thumbs directory is missing.
         print("slide_thumbnails: no pdftoppm — skipping thumbnails.")
         return

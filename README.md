@@ -22,7 +22,7 @@ The slides and web pages also use four extensions shared with other courses, eac
 
 | Folder | What it does |
 |---|---|
-| `_extensions/Pat-Laub/slide-stage` | [slide-stage](https://github.com/Pat-Laub/slide-stage): the fixed 16:9 stage, the slide overview and the reveal.js fixes |
+| `_extensions/Pat-Laub/lecture-slides` | [lecture-slides](https://github.com/Pat-Laub/lecture-slides): the fixed 16:9 stage, the slide overview and the reveal.js fixes |
 | `_extensions/Pat-Laub/lecture-webpages` | [lecture-webpages](https://github.com/Pat-Laub/lecture-webpages): the look of the web pages, light and dark, and how the slides are laid out on them |
 | `_extensions/Pat-Laub/annotate` | [annotate](https://github.com/Pat-Laub/annotate): drawing on the slides (press <kbd>D</kbd>) and saving an annotated PDF |
 | `unsw-theme` | the UNSW colours, yellow rail, title slide and logo |
@@ -30,9 +30,9 @@ The slides and web pages also use four extensions shared with other courses, eac
 Don't edit these copies; styles for this course alone go in `revealjs-style.scss`. To take a newer release (this needs a clean working tree):
 
 ```shell
-git subtree pull --squash --prefix _extensions/Pat-Laub/slide-stage https://github.com/Pat-Laub/slide-stage dist-v0.15.0
+git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-slides https://github.com/Pat-Laub/lecture-slides dist-v0.16.0
 git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-webpages https://github.com/Pat-Laub/lecture-webpages dist-v0.1.0
-git subtree pull --squash --prefix _extensions/Pat-Laub/annotate https://github.com/Pat-Laub/annotate annotate-dist-v0.54.0
+git subtree pull --squash --prefix _extensions/Pat-Laub/annotate https://github.com/Pat-Laub/annotate annotate-dist-v0.55.1
 ```
 
 You'll also need a few system tools that aren't Python packages: [GraphViz](https://graphviz.org/) (for diagram rendering), [Poppler](https://poppler.freedesktop.org/) (for the thumbnails in the slide overview) and Google Chrome (to print the slide PDFs). Rendering still works without the last two, but skips the thumbnails or PDFs. On macOS with [Homebrew](https://brew.sh/) you can install the first two via the included `Brewfile`:
