@@ -223,5 +223,17 @@ document.addEventListener('load', function build() {
   document.addEventListener('webkitfullscreenchange', layoutStage);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', layoutStage);
   layoutStage();
+
+  // Mermaid sizes a diagram's boxes from how big their labels are on screen, so
+  // draw each one before the stage is scaled to fit the window.
+  if (window.mermaid) {
+    var api = mermaid.mermaidAPI;
+    mermaid.mermaidAPI = Object.assign({}, api, {
+      render: async function () {
+        stage.style.transform = 'none';
+        try { return await api.render.apply(api, arguments); } finally { layoutStage(); }
+      }
+    });
+  }
 }, true);
 </script>
