@@ -18,21 +18,23 @@ If you prefer not to activate the environment in your shell, you can still run c
 
 The [reveal-auto-agenda](https://github.com/andrie/reveal-auto-agenda#readme) extension (which automatically generates the `agenda` slides inside the reveal.js slides from the header structure) is bundled in `_extensions/`, so there's no install step. To refresh it to the latest upstream version, run `quarto update andrie/reveal-auto-agenda` from the repository root (or `quarto add andrie/reveal-auto-agenda` to re-add it if the folder is ever removed).
 
-The slides and web pages also use four extensions shared with other courses, each copied into this repository as a git subtree, so there's no install step for these either:
+The slides and web pages also use five extensions shared with other courses, each copied into this repository as a git subtree, so there's no install step for these either:
 
 | Folder | What it does |
 |---|---|
 | `_extensions/Pat-Laub/lecture-slides` | [lecture-slides](https://github.com/Pat-Laub/lecture-slides): the fixed 16:9 stage, the slide overview and the reveal.js fixes |
 | `_extensions/Pat-Laub/lecture-webpages` | [lecture-webpages](https://github.com/Pat-Laub/lecture-webpages): the look of the web pages, light and dark, and how the slides are laid out on them |
 | `_extensions/Pat-Laub/annotate` | [annotate](https://github.com/Pat-Laub/annotate): drawing on the slides (press <kbd>D</kbd>) and saving an annotated PDF |
+| `_extensions/Pat-Laub/sync-safe` | [sync-safe](https://github.com/Pat-Laub/sync-safe): keeps Dropbox from interrupting a render on Windows |
 | `unsw-theme` | the UNSW colours, yellow rail, title slide and logo |
 
 Don't edit these copies; styles for this course alone go in `revealjs-style.scss`. To take a newer release (this needs a clean working tree):
 
 ```shell
-git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-slides https://github.com/Pat-Laub/lecture-slides dist-v0.16.1
+git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-slides https://github.com/Pat-Laub/lecture-slides dist-v0.17.1
 git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-webpages https://github.com/Pat-Laub/lecture-webpages dist-v0.1.1
-git subtree pull --squash --prefix _extensions/Pat-Laub/annotate https://github.com/Pat-Laub/annotate annotate-dist-v0.55.2
+git subtree pull --squash --prefix _extensions/Pat-Laub/annotate https://github.com/Pat-Laub/annotate annotate-dist-v0.56.0
+git subtree pull --squash --prefix _extensions/Pat-Laub/sync-safe https://github.com/Pat-Laub/sync-safe dist-v0.1.1
 ```
 
 You'll also need a few system tools that aren't Python packages: [GraphViz](https://graphviz.org/) (for diagram rendering), [Poppler](https://poppler.freedesktop.org/) (for the thumbnails in the slide overview) and Google Chrome (to print the slide PDFs). Rendering still works without the last two, but skips the thumbnails or PDFs. On macOS with [Homebrew](https://brew.sh/) you can install the first two via the included `Brewfile`:

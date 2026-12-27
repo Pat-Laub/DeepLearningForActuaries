@@ -3,7 +3,7 @@
 
 Reveal's own overview lays every slide out as a live DOM subtree scaled down.
 On an iPad that is what kills the WebContent process: the authored canvas is
-3744x2106, a lecture deck has fifty of them, and opening the grid in the middle
+1248x702, a lecture deck has fifty of them, and opening the grid in the middle
 of one was reaching 5.4 GB. The grid does not need live slides -- it needs
 pictures of them -- so lecture-slides shows these instead, and never transforms a
 section at all.
