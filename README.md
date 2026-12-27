@@ -30,14 +30,14 @@ format:
 ```
 
 For the course's web pages, `unsw-web.scss` puts the same colours on the
-`Pat-Laub/reading-page` extension, whose dark page is already a quiet blue-grey:
+`Pat-Laub/lecture-webpages` extension, whose dark page is already a quiet blue-grey:
 
 ```yaml
 format:
   html:
     theme:
-      light: [_extensions/Pat-Laub/reading-page/reading-page.scss, unsw-theme/unsw-web.scss]
-      dark: [_extensions/Pat-Laub/reading-page/reading-page.scss, unsw-theme/unsw-web.scss, _extensions/Pat-Laub/reading-page/reading-page-dark.scss]
+      light: [_extensions/Pat-Laub/lecture-webpages/lecture-webpages.scss, unsw-theme/unsw-web.scss]
+      dark: [_extensions/Pat-Laub/lecture-webpages/lecture-webpages.scss, unsw-theme/unsw-web.scss, _extensions/Pat-Laub/lecture-webpages/lecture-webpages-dark.scss]
     respect-user-color-scheme: true
 ```
 
