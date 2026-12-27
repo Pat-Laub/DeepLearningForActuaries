@@ -1,0 +1,532 @@
+/*-- scss:defaults --*/
+
+// The look of a course's web pages, and how a deck's slides are laid out on them.
+// The colours are for a light page; lecture-webpages-dark.scss has the others.
+
+$web-dark: false !default;
+
+$body-bg: #FAFAF7 !default;
+$body-color: #383D3D !default;
+$link-color: #2f6f8f !default;
+$link-hover-color: #245670 !default;
+$border-color: #e0ded8 !default;
+$line-height-base: 1.75 !default;
+
+$web-accent: $link-color !default;  // rules, bars and the active page
+$web-on-accent: #ffffff !default;  // words and icons on the accent
+$web-surface: #ffffff !default;    // cards
+$web-muted: #5f6672 !default;      // captions, dates and the like
+$web-soft: #4a5568 !default;       // third-level headings, quotations
+$web-head-bg: #383D3D !default;    // table headings and labels
+$web-head-color: #f5f5f0 !default;
+$web-label-color: $web-head-color !default;
+$web-scrollbar: #c4c1ba !default;
+
+$sidebar-bg: #f0efeb !default;
+$sidebar-fg: $body-color !default;
+$sidebar-hl: $link-color !default;
+$toc-color: $web-muted !default;
+$toc-active-border: $web-accent !default;
+$code-bg: #f4f3ef !default;
+$pre-color: $body-color !default;
+
+$nav-tabs-link-active-color: $body-color !default;
+$mermaid-label-fg-color: $body-color !default;
+$mermaid-node-fg-color: $body-color !default;
+
+/*-- scss:rules --*/
+
+// A deck's web page. The slide is always 16:9 and the page is as wide as the
+// reader's screen, so sizes chosen for the slide are limits here, not orders.
+
+// Columns keep the slide's proportions until one is too narrow for its code,
+// table or formula, which then goes underneath. On a phone they all do.
+main div.columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin-inline: -0.5rem;
+  container-type: inline-size;
+
+  > .column {
+    flex: 1 1 auto;
+    box-sizing: border-box;
+    min-width: min-content;
+    padding-inline: 0.5rem;
+
+    > * {
+      max-width: calc(100cqi - 1rem);
+    }
+  }
+
+  &:has(> .column[style*="width"]) > .column:not([style*="width"]) {
+    flex: 9999 1 20%;
+  }
+
+  &:has(> .column:nth-child(3)) > .column[style*="width"] {
+    flex-grow: 0;
+  }
+}
+
+@container (max-width: 30em) {
+  main div.columns > .column {
+    flex-basis: 100% !important;
+    min-width: 0;
+
+    &:not(:has(*)) {
+      display: none;
+    }
+  }
+}
+
+main {
+  img,
+  video {
+    height: auto !important;
+    object-fit: contain;
+  }
+
+  iframe {
+    max-width: 100%;
+  }
+
+  iframe[src*="youtube"] {
+    aspect-ratio: 16 / 9;
+    height: auto;
+    width: 100%;
+  }
+
+  // Whatever is still too wide scrolls by itself, not the whole page.
+  p,
+  dd,
+  ul:not([class]),
+  ol:not([class]),
+  .katex-display {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .katex-display {
+    padding-block: 0.2em;
+  }
+
+  a,
+  :not(pre) > code {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .quarto-layout-cell,
+  dd,
+  [style*="display: grid"] > * {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 991.98px) {
+  main table,
+  main .table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    width: max-content;
+  }
+}
+
+:root {
+  color-scheme: if($web-dark, dark, light);
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+// ── Sidebars ────────────────────────────────────────────────
+
+#quarto-sidebar {
+  border-right: 3px solid $web-accent;
+  scrollbar-width: thin;
+  scrollbar-color: $web-scrollbar transparent;
+
+  .sidebar-title {
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    padding-bottom: 0.75rem;
+    border-bottom: 2px solid $web-accent;
+  }
+
+  // Tall enough for a finger.
+  .sidebar-link {
+    padding-block: 0.25rem;
+  }
+}
+
+.aa-Item[aria-selected="true"] .search-item {
+  background: $web-head-bg !important;
+}
+
+#quarto-margin-sidebar {
+  border-left: 2px solid $web-accent;
+  padding-left: 0.5rem;
+}
+
+.quarto-alternate-formats li {
+  padding-block: 0.1rem;
+}
+
+// ── Light and dark ──────────────────────────────────────────
+
+.quarto-color-scheme-toggle.top-right {
+  position: fixed;
+  top: 0.6rem;
+  right: 0.6rem;
+  z-index: 1031;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid $border-color;
+  background: $web-surface;
+  color: $body-color;
+
+  &:hover {
+    background: $web-accent;
+    color: $web-on-accent;
+  }
+
+  .bi,
+  .bi::before {
+    display: block;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    line-height: 1;
+    vertical-align: 0;
+  }
+
+  .bi::before {
+    background: none !important;
+    font-family: "bootstrap-icons";
+    // A moon on a light page and a sun on a dark one.
+    content: unquote(if($web-dark, '"\\f5a1"', '"\\f495"'));
+  }
+}
+
+// On a phone the button sits in the header, beside the search.
+@media (max-width: 991.98px) {
+  .quarto-color-scheme-toggle.top-right {
+    position: absolute;
+  }
+
+  .quarto-secondary-nav .quarto-search-button {
+    margin-right: 2.6rem;
+  }
+}
+
+// ── Titles ──────────────────────────────────────────────────
+
+.quarto-title {
+  padding-bottom: 1.5rem;
+  margin-bottom: 1rem;
+  border-bottom: 3px solid $web-accent;
+
+  .title {
+    font-weight: 800;
+    line-height: 1.2;
+  }
+
+  .subtitle {
+    color: $web-muted;
+    font-style: italic;
+    margin-top: 0.5rem;
+  }
+}
+
+// Quarto's margin here adds to the one above, leaving a gap over "Author".
+#title-block-header.quarto-title-block.default .quarto-title-meta-heading {
+  margin-top: 0;
+}
+
+h2 {
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid $border-color;
+  position: relative;
+}
+
+h2::after {
+  content: "";
+  position: absolute;
+  bottom: -1.5px;
+  left: 0;
+  width: 50px;
+  height: 3px;
+  background: $web-accent;
+}
+
+h3 {
+  color: $web-soft;
+}
+
+// ── Code ────────────────────────────────────────────────────
+
+.cell-code {
+  margin: 1rem 0 !important;
+  border: 1px solid $border-color;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+// `code-line-numbers` steps through a slide's code, but on the page it would
+// only number the lines of that one block.
+pre.numberSource {
+  margin-left: 0 !important;
+  padding-left: 0.4em !important;
+
+  code > span {
+    left: 0 !important;
+  }
+
+  code > span > a:first-child::before {
+    content: none !important;
+    width: 0 !important;
+    padding: 0 !important;
+  }
+}
+
+.cell-output {
+  max-height: 600px !important;
+  overflow-y: auto !important;
+  border-left: 3px solid $web-accent;
+  padding-left: 1rem;
+  margin: 0.5rem 0 1rem;
+  background: rgba($web-accent, 0.03);
+  border-radius: 0 4px 4px 0;
+  scrollbar-width: thin;
+  scrollbar-color: $web-scrollbar transparent;
+}
+
+// Quarto gives code in a list the background meant for code in a sentence.
+pre code {
+  background: none !important;
+}
+
+details.code-fold summary {
+  color: $web-muted;
+  font-size: 0.85rem;
+
+  &:hover {
+    color: $link-color;
+  }
+}
+
+// ── Links ───────────────────────────────────────────────────
+
+#quarto-content a:not(.nav-link):not(.sidebar-item-text):not(.page-link) {
+  text-underline-offset: 3px;
+  text-decoration-color: rgba($link-color, 0.4);
+
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+// Colours written into a formula or a sentence, as shades that can be read here.
+@each $name, $on-light, $on-dark in
+  (red, #c80000, #ff7b72),
+  (blue, #0000ff, #8ab4ff),
+  (green, #007a00, #5fc96b),
+  (magenta, #b800b8, #ff7bff) {
+  main [style*="color: #{$name}"] {
+    color: if($web-dark, $on-dark, $on-light) !important;
+  }
+}
+
+.breadcrumb .breadcrumb-item:last-child a,
+.nav-page-text {
+  color: $web-muted !important;
+}
+
+// ── Tables ──────────────────────────────────────────────────
+
+table {
+  margin: 1.5rem 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid $border-color;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+
+  thead {
+    background: $web-head-bg;
+    color: $web-head-color;
+  }
+
+  thead th {
+    padding: 0.75rem 1rem;
+    font-weight: 600;
+    font-size: 0.9rem;
+    letter-spacing: 0.02em;
+    border-bottom: 3px solid $web-accent;
+  }
+
+  tbody tr:nth-child(even) {
+    background-color: rgba($body-color, 0.03);
+  }
+
+  tbody tr:hover {
+    background-color: rgba($web-accent, 0.06);
+  }
+
+  tbody td {
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid $border-color;
+  }
+}
+
+// R's paged tables come with a grey of their own.
+[class^="pagedtable-"] {
+  color: inherit !important;
+}
+
+// ── Pictures and quotations ─────────────────────────────────
+
+img {
+  max-height: 450px;
+  max-width: 85%;
+  border-radius: 4px;
+}
+
+caption {
+  color: $web-muted;
+}
+
+figcaption {
+  font-size: 0.85rem;
+  color: $web-muted;
+  font-style: italic;
+  margin-top: 0.5rem;
+}
+
+blockquote.blockquote {
+  border-left: 4px solid $web-accent;
+  padding: 0.75rem 1.25rem;
+  margin: 1.5rem 0;
+  background: rgba($web-accent, 0.04);
+  border-radius: 0 4px 4px 0;
+  color: $web-soft;
+}
+
+// ── Home page ───────────────────────────────────────────────
+
+.lecture-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1.25rem;
+  margin: 1.5rem 0 2rem;
+}
+
+// Quarto wraps each heading and its text in a <section>, which becomes a card.
+.module-card {
+  background: $web-surface;
+  border: 1px solid $border-color;
+  border-top: 3px solid $web-accent;
+  border-radius: 6px;
+  padding: 1.25rem 1.5rem;
+  transition: box-shadow 0.2s ease;
+
+  &:hover {
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  }
+
+  h4,
+  h5 {
+    margin-top: 0;
+    margin-bottom: 0.75rem;
+    font-size: 1.05rem;
+  }
+
+  ul {
+    padding-left: 0;
+    list-style: none;
+    margin-bottom: 0;
+  }
+
+  li {
+    padding: 0.35rem 0;
+    border-bottom: 1px solid rgba($body-color, 0.1);
+    font-size: 0.92rem;
+  }
+
+  li:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+}
+
+.module-label {
+  display: inline-block;
+  background: $web-head-bg;
+  color: $web-label-color;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 3px;
+  margin-right: 0.4rem;
+  vertical-align: middle;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pdf-link {
+  display: inline-block;
+  padding-block: 0.3rem;
+  line-height: 1.2;
+  font-size: 0.78rem;
+  color: $web-muted !important;
+  text-decoration: none !important;
+  margin-left: 0.25rem;
+
+  &:hover {
+    color: $link-color !important;
+  }
+}
+
+.course-overview {
+  background: $web-surface;
+  border: 1px solid $border-color;
+  border-left: 4px solid $web-accent;
+  border-radius: 0 6px 6px 0;
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 2rem;
+  color: $web-soft;
+  line-height: 1.7;
+}
+
+.page-navigation {
+  border-top: 1px solid $border-color;
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+}
+
+// Mermaid's own grey behind the words on an arrow.
+.labelBkg,
+.edgeLabel p {
+  background: none !important;
+}
+
+@if $web-dark {
+  // Figures are drawn for white paper.
+  main img {
+    background: #ffffff;
+  }
+}
+
+@media print {
+  body { background: white; }
+  .module-card { break-inside: avoid; }
+  .quarto-color-scheme-toggle { display: none; }
+}
