@@ -41,15 +41,11 @@ document.addEventListener('load', function build() {
   })();
 
   // The authored page, read from the custom properties lecture-slides.scss puts
-  // on this element so the stylesheet stays the single source of truth. Three
-  // times the old 1248 x 702 by default, so the deck lays out and rasterises at
-  // 4K and the fit transform below only ever shrinks it: Safari magnifies an
-  // already-rasterised layer rather than re-rendering it, which is what made
-  // any scale above 1 look soft. The fallbacks are that default, for the case
-  // where the stylesheet has not applied.
+  // on this element so the stylesheet stays the single source of truth.
+  // The fallbacks are its defaults, for the case where it has not applied.
   var authored = getComputedStyle(stage);
-  var DECK_W = parseFloat(authored.getPropertyValue('--deck-width')) || 3744;
-  var DECK_H = parseFloat(authored.getPropertyValue('--deck-height')) || 2106;
+  var DECK_W = parseFloat(authored.getPropertyValue('--deck-width')) || 1248;
+  var DECK_H = parseFloat(authored.getPropertyValue('--deck-height')) || 702;
   var PHONE_MAX = 600;
 
   function viewportSize() {
@@ -89,6 +85,12 @@ document.addEventListener('load', function build() {
     }
 
     var viewport = viewportSize();
+    // Safari draws the stage at the page's own size and stretches the picture,
+    // which is soft on an iPad's monitor. So make the page as wide as the deck,
+    // and iOS zooms in on that instead. Computers ignore this.
+    if (viewport.width > DECK_W) {
+      document.querySelector('meta[name="viewport"]').content = 'width=' + DECK_W + ', user-scalable=no';
+    }
     // On a narrow portrait phone, rotate the *outer* stage. Reveal continues
     // to see the same unrotated logical frame, so layout and ink coordinates do
     // not change when the device turns or has orientation lock enabled.

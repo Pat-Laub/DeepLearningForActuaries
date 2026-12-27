@@ -1,32 +1,29 @@
 /*-- scss:defaults --*/
 
 // The authored page. Live display, overview previews and PDF pages all share
-// this one coordinate system: 3744 x 2106, three times the old 1248 x 702, so
-// the deck rasterises at 4K and the outer transform only ever shrinks it.
-// Safari magnifies an already-rasterised layer instead of re-rendering it,
-// which is what made any scale above 1 look soft. Reveal runs embedded and
-// unscaled in the inset content frame.
-$deck-width: 3744px !default;
-$deck-height: 2106px !default;
-$content-left: 336px !default;
-$content-top: 120px !default;
-$content-right: 336px !default;  // 96px gap + the rail
-$content-bottom: 141px !default;
-$rail-width: 240px !default;
-// The corner row is tapped with a finger; 168 authored px is the 44pt Apple
+// this one coordinate system: 1248 x 702. Reveal runs embedded and unscaled in
+// the inset content frame.
+$deck-width: 1248px !default;
+$deck-height: 702px !default;
+$content-left: 112px !default;
+$content-top: 40px !default;
+$content-right: 112px !default;  // 32px gap + the rail
+$content-bottom: 47px !default;
+$rail-width: 80px !default;
+// The corner row is tapped with a finger; 56 authored px is the 44pt Apple
 // asks for once the canvas is scaled down to an iPad.
-$launcher-size: 168px !default;
-$launcher-icon: 120px !default;
-$artwork-inset: 48px !default;
+$launcher-size: 56px !default;
+$launcher-icon: 40px !default;
+$artwork-inset: 16px !default;
 $content-width: $deck-width - $content-left - $content-right;
 $content-height: $deck-height - $content-top - $content-bottom;
 // Quarto caps code blocks at 500px, sized for reveal's 960x700 slide.
 $code-block-height: $content-height !default;
 
-// 28px x 3: the root size the authored canvas is drawn at.
-$presentation-font-size-root: 84px !default;
+$presentation-font-size-root: 28px !default;
 $presentation-font-smaller: 0.85 !default;
 $presentation-h1-font-size: 2em !default;
+$presentation-block-margin: 4px !default;
 
 // Theme hooks. The stage draws the page furniture but owns none of its
 // colour: a theme layer loaded after this one supplies the artwork and the
@@ -41,7 +38,7 @@ $mainColor: #222222 !default;
 $link-color: $mainColor !default;
 // Behind the overview grid and the thumbnail panel, so the gaps read.
 $stage-overview-bg: #e8e9e9 !default;
-$progress-height: 9px !default;
+$progress-height: 3px !default;
 
 /*-- scss:rules --*/
 
@@ -52,7 +49,24 @@ body {
   margin: 0;
   overflow: hidden;
   background: #000;
+  // Safari would enlarge small text by how far the page is zoomed, which moves
+  // words on an iPad's monitor from where they are on the iPad.
+  -webkit-text-size-adjust: none;
 }
+
+// Quarto and reveal space a slide in rem and px, for bigger type than this has.
+// Text on the slide is not sized in rem.
+html { font-size: (16px / 3); }
+body { font-size: 16px; }
+.reveal ul ul, .reveal ul ol, .reveal ol ol, .reveal ol ul, .reveal dd {
+  margin-left: (40px / 3);
+}
+.quarto-layout-cell { margin-right: (20px / 3); }
+.reveal .slide aside, .reveal .slide div.aside { bottom: (20px / 3); }
+
+// Left in the page's flow, the empty menu catches a drag that starts beside a
+// heading, and Chrome selects text that nobody can see.
+.slide-menu-wrapper { position: absolute; }
 
 // The browser knows only this viewport shell. JavaScript applies one uniform
 // transform to the immutable stage, so changing the window size scales the
@@ -62,6 +76,7 @@ body {
   inset: 0;
   overflow: hidden;
   background: #000;
+  touch-action: manipulation;  // no double-tap zoom, which iOS adds once a page sets its own width
 }
 
 .deck-stage {
@@ -152,9 +167,9 @@ html:not(.print-pdf) .reveal:not(.overview):not(.reveal-scroll) .slides section:
 }
 .reveal .slide-number {
   position: fixed !important;
-  // A little under body copy. Left at the 16px browser default it is a speck
-  // once the authored canvas is scaled down to fit.
-  font-size: 48px !important;
+  // A little under body copy.
+  font-size: 16px !important;
+  padding: (5px / 3);
   background: none;
 }
 
@@ -195,18 +210,16 @@ html:not(.print-pdf) .reveal:not(.overview):not(.reveal-scroll) .slides section:
 }
 
 // Each overview cell shows the whole page, not just Reveal's inner content.
-// The card is the page scaled by 3138/3744: the whole section, content and
+// The card is the page scaled by 1046/1248: the whole section, content and
 // furniture together, is scaled by that factor. Live and PDF geometry are
 // untouched; this is a navigation thumbnail.
-$ov-scale: 0.83814102564;      // 3138 / 3744
+$ov-scale: 0.83814102564;      // 1046 / 1248
 
 // The gap between one card and the next, on both axes. Reveal's own pitch is
 // its slide size plus a hard-coded 70, and its slide size is the content
-// frame, not the card: a 16:9 card as wide as that pitch allows leaves 4 slide
-// units beside it and 150 below it, so the grid reads as a row of touching
-// slides. reveal-fixes.html sets the pitch from this instead. 150 is the
-// gutter reveal's own arithmetic happened to leave vertically, now on both.
-$ov-gap: 150px;
+// frame, not the card, so its gaps differ across and down. reveal-fixes.html
+// sets the pitch from this instead.
+$ov-gap: 50px;
 
 // The card is hung off the content frame's top-left corner, the only anchor
 // overview gives us, so its offsets are the page's own insets scaled down.
@@ -267,7 +280,7 @@ $ov-card-top: -$content-top;
   height: #{$deck-height} !important;
 }
 // The ring is an `outline`, not a `box-shadow`: a card is the authored page at
-// 3138 x 1765 slide units and a lecture deck lays 80 of them out at once, which
+// 1046 x 588 slide units and a lecture deck lays 80 of them out at once, which
 // is a shadow buffer per card at that size and more than an iPad will give. It
 // killed Safari's web process 1.5-3.5s into overview on an 82-slide deck, and
 // the same deck was steady once these were outlines.
@@ -276,15 +289,15 @@ $ov-card-top: -$content-top;
   left: #{$ov-card-left} !important;
   width: #{$deck-width} !important;
   background: $body-bg;
-  outline: #{3px / $ov-scale} solid rgba($mainColor, 0.18);
+  outline: #{1px / $ov-scale} solid rgba($mainColor, 0.18);
 }
-// The title pentagon, mapped from its inset on the page onto the card: 48px in
+// The title pentagon, mapped from its inset on the page onto the card: 16px in
 // on three sides and clear of the rail on the fourth.
 .reveal.overview .slides section#title-slide::before {
   background:
-    // The live artwork's 3744x2106 coordinates mapped uniformly into the card.
+    // The live artwork's 1248x702 coordinates mapped uniformly into the card.
     // The SVG remains 16:9 instead of being stretched to fill the inset.
-    $stage-artwork-image #{$artwork-inset} #{101.83px / $ov-scale} / #{2775.92px / $ov-scale} #{1561.46px / $ov-scale} no-repeat,
+    $stage-artwork-image #{$artwork-inset} #{33.94px / $ov-scale} / #{925.31px / $ov-scale} #{520.49px / $ov-scale} no-repeat,
     $body-bg;
 }
 .reveal.overview .slides section:not(.stack)::after {
@@ -294,10 +307,10 @@ $ov-card-top: -$content-top;
   background: $stage-rail-background !important;
 }
 .reveal.overview .slides section:not(.stack):hover::before {
-  outline: #{10px / $ov-scale} solid rgba($mainColor, 0.35);
+  outline: #{3px / $ov-scale} solid rgba($mainColor, 0.35);
 }
 .reveal.overview .slides section:not(.stack).present::before {
-  outline: #{10px / $ov-scale} solid $link-color;
+  outline: #{3px / $ov-scale} solid $link-color;
 }
 .reveal.overview .slides section:not(.stack) > * {
   position: relative;
@@ -364,8 +377,8 @@ html.reveal-print {
   .pdf-page .slide-number {
     position: absolute !important;
     z-index: 31;
-    top: 24px !important;
-    right: 24px !important;
+    top: 8px !important;
+    right: 8px !important;
     bottom: auto !important;
   }
 
@@ -406,15 +419,14 @@ html.reveal-print {
 }
 
 .reveal.has-logo .slide-number {
-  top: 24px !important;
-  right: 24px !important;
+  top: 8px !important;
+  right: 8px !important;
   bottom: auto !important;
 }
 
 // Reveal already clusters the arrows in the bottom-right corner; pinning each
 // one to its own edge of the stage left them a screen apart and, at reveal's
-// 10px default, 36 slide units across -- a fifth of a launcher, and far too
-// small to hit with a finger mid-lecture. Keep reveal's arrangement and size it
+// 10px default, smaller than the launchers. Keep reveal's arrangement and size it
 // instead: every part of the arrow is drawn in `em` off a 3.6em box, so the
 // font size is the only lever, and matching `$launcher-size` puts the arrows on
 // the same footing as the launcher row in the opposite corner.
@@ -431,21 +443,18 @@ html.reveal-print {
 .reveal .controls .navigate-left,
 .reveal .controls .navigate-right {
   top: auto !important;
-  bottom: calc(24px + (#{$launcher-size} - #{$launcher-icon}) / 2) !important;
+  bottom: calc(8px + (#{$launcher-size} - #{$launcher-icon}) / 2) !important;
   left: auto !important;
 }
 .reveal .controls .navigate-right {
-  right: #{$rail-width + 24px} !important;
+  right: #{$rail-width + 8px} !important;
 }
 .reveal .controls .navigate-left {
-  right: #{$rail-width + 24px + $launcher-icon} !important;
+  right: #{$rail-width + 8px + $launcher-icon} !important;
 }
 
-// Quarto's footer CSS is written in browser pixels for a deck a third of this
-// one's size, so an unstyled `::: footer` lands at a third of the intended
-// size and hugs the bottom edge. Both values are that CSS scaled to the
-// authored canvas; the element selector is what outweighs a rule of equal
-// specificity that Quarto loads after this stylesheet.
+// The element selector is what outweighs a rule of equal specificity that
+// Quarto loads after this stylesheet.
 //
 // Quarto centres the footer with `width: 100%` and no `left`, so like the
 // progress bar it needs anchoring: the percentage resolves against the stage
@@ -454,9 +463,9 @@ html.reveal-print {
 // amount off the other edge.
 .reveal div.footer {
   left: 0;
-  bottom: 54px;
+  bottom: 18px;
   width: #{$deck-width};
-  font-size: 54px;
+  font-size: 18px;
 }
 
 // A slide's own footer shows in place, live and on its overview card, counting
@@ -466,7 +475,7 @@ html.reveal-print {
 html:not(.reveal-print) .reveal .slides section:not(.stack) > .footer {
   display: block;
   position: absolute;
-  bottom: #{54px - $content-bottom};
+  bottom: #{18px - $content-bottom};
   width: 100%;
 }
 .reveal > .footer:not(.footer-default),
@@ -614,7 +623,7 @@ html:not(.reveal-print) .reveal .slides section:not(.stack) > .footer {
 }
 
 // The progress bar along the bottom is a *button* as well as a gauge: reveal
-// hangs a 30px-tall invisible strip above the 9px bar (`.progress::after`) and
+// hangs a 10px-tall invisible strip above the 3px bar (`.progress::after`) and
 // jumps to whichever slide you clicked along its width. Brushing the bottom of
 // the screen — easy to do with a pencil, or with a laptop trackpad — therefore
 // throws you a long way forward or back. Keep the bar and take away the click;
@@ -631,8 +640,8 @@ html:not(.reveal-print) .reveal .slides section:not(.stack) > .footer {
   --deck-launcher: #{$launcher-size};
 
   position: absolute;
-  left: 24px;
-  bottom: 24px;
+  left: 8px;
+  bottom: 8px;
   z-index: 30;
   display: flex;
 }
@@ -672,8 +681,8 @@ html:not(.reveal-print) .reveal .slides section:not(.stack) > .footer {
 // Everything here is in screen pixels, not slide units: the panel is a sibling
 // of the stage inside the viewport shell, outside the fit transform entirely.
 // That is the whole point of it. Reveal's overview draws each cell as the
-// authored 3744 x 2106 page and lets the transform shrink it, so fifty cells
-// are fifty 4K surfaces; these are ~520px JPEGs shown at the size they are.
+// authored 1248 x 702 page and lets the transform shrink it, so fifty cells
+// are fifty full-size surfaces; these are ~520px JPEGs shown at the size they are.
 //
 // Inside the shell rather than the body so it survives fullscreen, which
 // deck-stage.html requests on the shell.
@@ -826,7 +835,7 @@ $thumb-width: clamp(140px, 17vw, 260px);
 
 // Long output scrolls rather than running off the slide.
 .cell-output {
-  max-height: 1800px !important;
+  max-height: 600px !important;
   overflow-y: auto !important;
 }
 
