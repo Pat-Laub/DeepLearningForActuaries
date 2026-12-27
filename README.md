@@ -31,8 +31,8 @@ Don't edit these copies; styles for this course alone go in `revealjs-style.scss
 
 ```shell
 git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-slides https://github.com/Pat-Laub/lecture-slides dist-v0.16.0
-git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-webpages https://github.com/Pat-Laub/lecture-webpages dist-v0.1.0
-git subtree pull --squash --prefix _extensions/Pat-Laub/annotate https://github.com/Pat-Laub/annotate annotate-dist-v0.55.1
+git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-webpages https://github.com/Pat-Laub/lecture-webpages dist-v0.1.1
+git subtree pull --squash --prefix _extensions/Pat-Laub/annotate https://github.com/Pat-Laub/annotate annotate-dist-v0.55.2
 ```
 
 You'll also need a few system tools that aren't Python packages: [GraphViz](https://graphviz.org/) (for diagram rendering), [Poppler](https://poppler.freedesktop.org/) (for the thumbnails in the slide overview) and Google Chrome (to print the slide PDFs). Rendering still works without the last two, but skips the thumbnails or PDFs. On macOS with [Homebrew](https://brew.sh/) you can install the first two via the included `Brewfile`:
