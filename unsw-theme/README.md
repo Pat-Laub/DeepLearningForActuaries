@@ -2,7 +2,7 @@
 
 The UNSW look for reveal.js lecture slides and the web pages beside them. On the
 slides that is the yellow rail, the title-slide pentagon, the palette and the
-type. It is a theme layer over the `Pat-Laub/slide-stage` format extension, which
+type. It is a theme layer over the `Pat-Laub/lecture-slides` format extension, which
 draws the page furniture but carries no colour of its own — the two hooks it
 exposes are all this supplies:
 
@@ -22,7 +22,7 @@ git subtree add --prefix=unsw-theme <repo> unsw-theme-v1.0.0 --squash
 
 ```yaml
 format:
-  slide-stage-revealjs:
+  lecture-slides-revealjs:
     logo: unsw-theme/unsw-logo.png
     theme:
       - unsw-theme/unsw-theme.scss
