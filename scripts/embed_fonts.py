@@ -3,7 +3,7 @@
 Self-host the project's Google Fonts as embedded (data-URI) @font-face rules.
 
 The slide PDFs are produced from reveal.js in headless Chrome
-(see print_slides_pdfs.py). When the heading/body font (Playfair Display) is loaded
+(see print_slides_pdfs.py). When the code font (Fira Code) is loaded
 from Google Fonts with `display=swap`, a slow/flaky network can let Chrome
 capture the title slide before the font arrives — so it renders in the Times
 fallback at the wrong size. Fetching fonts over the network at render time is
@@ -40,15 +40,11 @@ SUBSETS = {"latin", "latin-ext"}
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # output partial -> Google Fonts css2 URL(s) to embed into it.
-# Only the slide-critical fonts are embedded: Playfair Display (headings/body of
-# the slides) and Fira Code (code). The HTML-only body font (Source Serif 4) is
-# left on Google Fonts — it never appears in the slide PDFs, and inlining its
-# large optical-size variable face would bloat the render-blocking HTML CSS.
+# The text font, Pagella, comes with unsw-theme.
 TARGETS = {
-    # Used by BOTH the slides and the HTML site (headings + code).
+    # Used by BOTH the slides and the HTML site (code).
     "fonts.scss": [
-        "https://fonts.googleapis.com/css2?family=Fira+Code:wght@300..700"
-        "&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap",
+        "https://fonts.googleapis.com/css2?family=Fira+Code:wght@300..700&display=swap",
     ],
 }
 
