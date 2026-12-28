@@ -179,19 +179,19 @@ _diagram_claims = [  # (notification, [payment times], finalisation)
     (6.0, [7.5, 12.0, 15.5], 17.0),
     (8.0, [9.5, 11.5, 14.0], 15.0),
 ]
-_GREY, _TEAL, _PINK = "#B8B8B8", "#3F9999", "#FF8FA9"
+_GREY, _PAST, _FUTURE = "#B8B8B8", COLOURS[0], COLOURS[1]
 
 plt.figure(figsize=(5, 2.8))
 for _row, (_n, _pays, _f) in enumerate(_diagram_claims):
     _y = -_row
     if _n <= _v < _f:  # open at the valuation date
-        plt.plot([_n, _v], [_y, _y], color=_TEAL, linewidth=1.5)
-        plt.plot([_v, _f], [_y, _y], color=_PINK, linewidth=2.5)
+        plt.plot([_n, _v], [_y, _y], color=_PAST, linewidth=1.5)
+        plt.plot([_v, _f], [_y, _y], color=_FUTURE, linewidth=2.5)
         for _p in _pays:
-            _c = _TEAL if _p <= _v else _PINK
+            _c = _PAST if _p <= _v else _FUTURE
             plt.plot(_p, _y, "x", color=_c, markersize=5)
-        plt.plot(_n, _y, "o", color=_TEAL, markersize=4)
-        plt.plot(_f, _y, "X", color=_PINK, markersize=6)
+        plt.plot(_n, _y, "o", color=_PAST, markersize=4)
+        plt.plot(_f, _y, "X", color=_FUTURE, markersize=6)
     else:  # already closed: greyed out
         plt.plot([_n, _f], [_y, _y], color=_GREY, linewidth=1.5)
         for _p in _pays:
@@ -219,7 +219,7 @@ plt.plot([_v, _v], [_y_ibnr - 0.9, 0.55], color="black",
 plt.annotate("valuation time $v$", (_v, 0.9), ha="center",
              va="bottom", fontsize=8)
 plt.annotate("$O_k(v)$", (12.0, -1.6), ha="center", va="bottom",
-             fontsize=8, color=_PINK)
+             fontsize=8, color=_FUTURE)
 plt.annotate("$T(v)$ = sum of the\nhighlighted future payments",
              (17.2, -3.0), ha="right", va="center", fontsize=7)
 
@@ -368,11 +368,11 @@ def _claim_base_plot():
 #| echo: false
 #| fig-dpi: 350
 _claim_base_plot()
-plt.step(_t_paid, _cum_paid, where="post", color="#3F9999",
+plt.step(_t_paid, _cum_paid, where="post", color=COLOURS[0],
          linewidth=2, label="Cumulative payments")
-plt.step(_t_est, _incurred, where="post", color="#CC91BC",
+plt.step(_t_est, _incurred, where="post", color=COLOURS[2],
          linewidth=2, label="Incurred")
-_mark_revisions(_incurred_at_rev, "#CC91BC")
+_mark_revisions(_incurred_at_rev, COLOURS[2])
 plt.legend(fontsize=7, frameon=False, loc="center left",
            bbox_to_anchor=(1.0, 0.5), ncol=1, handletextpad=0.4,
            borderaxespad=0);
@@ -388,12 +388,10 @@ The _incurred_, which is cumulative payments plus the case estimate of the outst
 #| fig-dpi: 350
 _claim_base_plot()
 plt.step(_t_paid, [_ultimate - c for c in _cum_paid], where="post",
-         color="#FF8FA9", linewidth=2, label="True outstanding")
-# A hue well away from both the pink outstanding here and the mauve
-# incurred on the previous slide.
-plt.step(_t_est, _case_est, where="post", color="#E69F00",
+         color=COLOURS[1], linewidth=2, label="True outstanding")
+plt.step(_t_est, _case_est, where="post", color=COLOURS[3],
          linewidth=2, label="Case estimate")
-_mark_revisions(_ocl_at_rev, "#E69F00")
+_mark_revisions(_ocl_at_rev, COLOURS[3])
 plt.legend(fontsize=7, frameon=False, loc="center left",
            bbox_to_anchor=(1.0, 0.5), ncol=1, handletextpad=0.4,
            borderaxespad=0);
@@ -498,8 +496,8 @@ The output distribution can sit on either of two quantities:
 #     ultimate axis is shifted right by the cumulative paid-to-date.
 from scipy.stats import lognorm
 
-_C_ult = "#3F9999"  # teal, as for cumulative payments earlier
-_C_out = "#CC91BC"  # mauve, as for incurred earlier
+_C_ult = COLOURS[0]  # as for cumulative payments earlier
+_C_out = COLOURS[2]  # as for incurred earlier
 _paid = 60.0        # cumulative paid to date ($000s)
 
 # Ultimate  U ~ LogNormal;  outstanding  O ~ LogNormal (shifted by _paid).
@@ -867,11 +865,11 @@ plt.figure(figsize=(5, 3.0))
 for _row in range(_n_port):
     _y = -_row
     _a, _b = _notif[_row], _notif[_row] + _dur[_row]
-    plt.plot([_a, _b], [_y, _y], color="#3F9999", linewidth=1.2)
+    plt.plot([_a, _b], [_y, _y], color=COLOURS[0], linewidth=1.2)
     _p = numpy.sort(_rng.uniform(_a, _b, _rng.integers(1, 5)))
-    plt.plot(_p, [_y] * len(_p), "x", color="#3F9999", markersize=4)
-    plt.plot(_a, _y, "o", color="#3F9999", markersize=3)
-    plt.plot(_b, _y, "X", color="#3F9999", markersize=5)
+    plt.plot(_p, [_y] * len(_p), "x", color=COLOURS[0], markersize=4)
+    plt.plot(_a, _y, "o", color=COLOURS[0], markersize=3)
+    plt.plot(_b, _y, "X", color=COLOURS[0], markersize=5)
 plt.yticks([])
 plt.gca().spines["left"].set_visible(False)
 plt.xlabel("Time (quarters)");
@@ -900,7 +898,7 @@ A claim can only finalise in the _train_ era if it both _arrived_ and _closed_ e
 # Schematic (not SPLICE data): each claim is a segment from notification (open
 # circle) to finalisation (filled dot), coloured by which era its finalisation
 # falls in. The hard wall on the left is the insurer's inception.
-_tvt_C = {"train": "#3F9999", "val": "#E0A030", "test": "#FF8FA9",
+_tvt_C = {"train": COLOURS[0], "val": COLOURS[1], "test": COLOURS[2],
           "old": "#B8B8B8"}
 _T_TRAIN, _T_VAL, _T_ETEND = 18, 28, 36
 
@@ -1538,7 +1536,7 @@ On real data, assessors know things the payment stream doesn't, and case estimat
 #| fig-dpi: 350
 plt.figure(figsize=(2.7, 2.7))
 plt.scatter(y_test, pred_nn, s=2, alpha=0.15,
-            color="#3F9999", edgecolors="none")
+            color=COLOURS[0], edgecolors="none")
 add_diagonal_line()
 plt.xlabel("Actual $\\log O_k(v)$")
 plt.ylabel("Predicted");
@@ -1564,11 +1562,11 @@ _x = numpy.linspace(0, numpy.exp(_mu + 3 * _sig), 2000)
 _pdf = lognorm.pdf(_x, s=_sig, scale=_med)
 
 plt.figure(figsize=(7.2, 3.1))
-plt.plot(_x, _pdf, color="#3F9999", lw=2, label="Predicted $O_k(v)$ (lognormal)")
-plt.fill_between(_x, _pdf, color="#3F9999", alpha=0.12)
-plt.axvline(_med, color="#E69F00", lw=1.8, ls="--",
+plt.plot(_x, _pdf, color=COLOURS[0], lw=2, label="Predicted $O_k(v)$ (lognormal)")
+plt.fill_between(_x, _pdf, color=COLOURS[0], alpha=0.12)
+plt.axvline(_med, color=COLOURS[1], lw=1.8, ls="--",
             label=r"$\exp(\mu)$ — median (naive $\exp$)")
-plt.axvline(_mean, color="#D46A82", lw=1.8, ls="--",
+plt.axvline(_mean, color=COLOURS[2], lw=1.8, ls="--",
             label=r"$\exp(\mu + \sigma^2/2)$ — mean (the reserve)")
 plt.yticks([])
 plt.xlabel("Outstanding ($000s)")
@@ -1700,12 +1698,12 @@ _names = list(reserves)[::-1]
 _vals = [v / 1e6 for v in list(reserves.values())[::-1]]
 
 plt.figure(figsize=(5, 2.0))
-plt.barh(_names, _vals, color="#91CCCC", height=0.55)
-plt.axvline(true_open / 1e6, color="#FF8FA9", linestyle="--", linewidth=1.2)
+plt.barh(_names, _vals, color=COLOURS[0], height=0.55)
+plt.axvline(true_open / 1e6, color=COLOURS[2], linestyle="--", linewidth=1.2)
 plt.axvline(true_total / 1e6, color="black", linestyle="--", linewidth=1.2)
 plt.annotate("true, visible claims", (true_open / 1e6, 1.02),
              xycoords=("data", "axes fraction"), ha="right", fontsize=7,
-             color="#FF8FA9")
+             color=COLOURS[2])
 plt.annotate(" true, incl. IBNR", (true_total / 1e6, 1.02),
              xycoords=("data", "axes fraction"), ha="left", fontsize=7)
 plt.xlim(0, max(true_total / 1e6, max(_vals)) * 1.15)
