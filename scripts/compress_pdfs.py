@@ -31,6 +31,7 @@ from glob import glob
 from pathlib import Path
 
 from buildpaths import SITE_DIR, rendered
+from filelocks import patiently
 
 try:
     import pymupdf
@@ -75,9 +76,9 @@ def compress(path):
 
     after = os.path.getsize(tmp)
     if 0 < after < before:
-        os.replace(tmp, path)
+        patiently(os.replace, tmp, path)
         return before, after, len(resized)
-    os.remove(tmp)  # somehow bigger -- keep the original
+    patiently(os.remove, tmp)  # somehow bigger -- keep the original
     return before, before, 0
 
 

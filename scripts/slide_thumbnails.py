@@ -36,6 +36,7 @@ import sys
 from pathlib import Path
 
 from buildpaths import rendered
+from filelocks import patiently, remove_tree
 
 # Kept small because docs/ is committed. Quality 80 because a slide is flat
 # colour and type, where JPEG's ringing around glyphs is the only artefact
@@ -116,12 +117,12 @@ def render(deck):
         if len(made) != count:
             return f"x {deck.name}: {len(made)} images for {count} pages"
         for number, image in enumerate(made, 1):
-            image.rename(work / f"{number:03d}.jpg")
+            patiently(image.rename, work / f"{number:03d}.jpg")
         (work / "index.json").write_text(
             json.dumps({"count": count, "width": WIDTH}) + "\n"
         )
-        shutil.rmtree(out, ignore_errors=True)
-        work.rename(out)
+        remove_tree(out)
+        patiently(work.rename, out)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
