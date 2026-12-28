@@ -1,0 +1,4 @@
+function StaticCovariates({ claimInfo }) {
+  return /* @__PURE__ */ React.createElement("div", { className: "bg-gray-50 p-4 rounded-lg" }, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-medium mb-3" }, "Static Covariates"), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 md:grid-cols-4 gap-2 text-sm" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("strong", null, "Type:"), " ", claimInfo.claimType), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("strong", null, "Region:"), " ", claimInfo.region), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("strong", null, "Postcode:"), " ", claimInfo.postcode), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("strong", null, "Notify Lag:"), " ", claimInfo.notifyLag, " quarters")));
+}
+window.StaticCovariates = StaticCovariates;
