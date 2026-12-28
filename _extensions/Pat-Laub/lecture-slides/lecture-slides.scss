@@ -279,17 +279,15 @@ $ov-card-top: -$content-top;
   top: #{$ov-card-top} !important;
   height: #{$deck-height} !important;
 }
-// The ring is an `outline`, not a `box-shadow`: a card is the authored page at
-// 1046 x 588 slide units and a lecture deck lays 80 of them out at once, which
-// is a shadow buffer per card at that size and more than an iPad will give. It
-// killed Safari's web process 1.5-3.5s into overview on an 82-slide deck, and
-// the same deck was steady once these were outlines.
+// Each card and its rail is a plain colour on a layer of its own, which the
+// browser fills without storing a picture. As part of the slide's own layer
+// each card was a full-size picture, and long decks crashed Safari on an iPhone.
 .reveal.overview .slides section:not(.stack)::before {
-  z-index: 0;
+  z-index: -1;
   left: #{$ov-card-left} !important;
   width: #{$deck-width} !important;
   background: $body-bg;
-  outline: #{1px / $ov-scale} solid rgba($mainColor, 0.18);
+  will-change: transform;
 }
 // The title pentagon, mapped from its inset on the page onto the card: 16px in
 // on three sides and clear of the rail on the fourth.
@@ -305,7 +303,9 @@ $ov-card-top: -$content-top;
   left: #{$deck-width - $content-left - $rail-width} !important;
   width: #{$rail-width} !important;
   background: $stage-rail-background !important;
+  will-change: transform;
 }
+// An `outline`, as a `box-shadow` this size costs an iPad far more memory.
 .reveal.overview .slides section:not(.stack):hover::before {
   outline: #{3px / $ov-scale} solid rgba($mainColor, 0.35);
 }
