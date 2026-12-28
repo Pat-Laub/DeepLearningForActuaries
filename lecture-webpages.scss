@@ -21,6 +21,7 @@ $web-head-bg: #383D3D !default;    // table headings and labels
 $web-head-color: #f5f5f0 !default;
 $web-label-color: $web-head-color !default;
 $web-scrollbar: #c4c1ba !default;
+$web-frame: mix($body-color, $border-color, 15%) !default;  // around tables and callouts, when dark
 
 $sidebar-bg: #f0efeb !default;
 $sidebar-fg: $body-color !default;
@@ -32,6 +33,14 @@ $pre-color: $body-color !default;
 $nav-tabs-link-active-color: $body-color !default;
 $mermaid-label-fg-color: $body-color !default;
 $mermaid-node-fg-color: $body-color !default;
+
+@if $web-dark {
+  $callout-color-note: #7aa2c7 !default !global;
+  $callout-color-tip: #6fb894 !default !global;
+  $callout-color-warning: #d9a441 !default !global;
+  $callout-color-caution: #d98e54 !default !global;
+  $callout-color-important: #d97070 !default !global;
+}
 
 /*-- scss:rules --*/
 
@@ -163,6 +172,16 @@ body {
 
 .aa-Item[aria-selected="true"] .search-item {
   background: $web-head-bg !important;
+
+  [class^="search-result-"] {
+    background: none !important;
+    color: $web-head-color !important;
+  }
+}
+
+mark.search-match {
+  background: rgba($link-color, 0.3) !important;
+  color: inherit !important;
 }
 
 #quarto-margin-sidebar {
@@ -531,9 +550,50 @@ blockquote.blockquote {
 }
 
 @if $web-dark {
-  // Figures are drawn for white paper.
-  main img {
+  // Figures are drawn for white paper, which is off-white here until pointed at.
+  main img:not(.absolute) {
     background: #ffffff;
+    filter: brightness(0.92) sepia(0.14);
+
+    &:hover {
+      filter: none;
+    }
+  }
+
+  #quarto-sidebar .sidebar-link.active {
+    background: rgba($link-color, 0.16);
+    border-left: 3px solid $link-color;
+    padding-left: calc(0.5rem - 3px);
+  }
+
+  div.callout {
+    background: $web-surface;
+  }
+
+  @each $type, $color in
+    (note, $callout-color-note),
+    (tip, $callout-color-tip),
+    (warning, $callout-color-warning),
+    (caution, $callout-color-caution),
+    (important, $callout-color-important) {
+    .callout-#{$type} .callout-title-container {
+      color: mix(#ffffff, $color, 35%);
+    }
+  }
+
+  table.table,
+  div.callout.callout-style-default {
+    border-top-color: $web-frame;
+    border-right-color: $web-frame;
+    border-bottom-color: $web-frame;
+  }
+
+  table.table {
+    border-left-color: $web-frame;
+  }
+
+  .code-annotation-gutter-bg {
+    background-color: $code-block-bg;
   }
 }
 
