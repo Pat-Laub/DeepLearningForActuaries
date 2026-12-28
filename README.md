@@ -30,16 +30,37 @@ format:
 ```
 
 For the course's web pages, `unsw-web.scss` puts the same colours on the
-`Pat-Laub/lecture-webpages` extension, whose dark page is already a quiet blue-grey:
+`Pat-Laub/lecture-webpages` extension, and `unsw-web-dark.scss` does the same for its dark
+page, in place of the extension's own `lecture-webpages-dark.scss`:
 
 ```yaml
 format:
   html:
     theme:
       light: [_extensions/Pat-Laub/lecture-webpages/lecture-webpages.scss, unsw-theme/unsw-web.scss]
-      dark: [_extensions/Pat-Laub/lecture-webpages/lecture-webpages.scss, unsw-theme/unsw-web.scss, _extensions/Pat-Laub/lecture-webpages/lecture-webpages-dark.scss]
+      dark: [_extensions/Pat-Laub/lecture-webpages/lecture-webpages.scss, unsw-theme/unsw-web.scss, unsw-theme/unsw-web-dark.scss]
     respect-user-color-scheme: true
 ```
+
+`pagella/` holds the text font, TeX Gyre Pagella, and the same letters for KaTeX's
+maths. List its three files in both formats and pin KaTeX to the version the
+metrics were made for:
+
+```yaml
+project:
+  resources:
+    - /unsw-theme/pagella/fonts/
+format:
+  html:      # and lecture-slides-revealjs
+    theme: [unsw-theme/pagella/fonts.scss, ...]
+    css: unsw-theme/pagella/katex-pagella.css
+    include-in-header: unsw-theme/pagella/pagella-metrics.html
+html-math-method:
+  method: katex
+  url: "https://cdn.jsdelivr.net/npm/katex@0.18.7/dist/"
+```
+
+The files are built by the scripts in ACTL2131.
 
 It is look only: course content classes (Beamer compatibility, solutions,
 theorem environments) belong to the course that uses them.
