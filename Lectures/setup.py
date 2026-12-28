@@ -49,7 +49,7 @@ import cycler
 import matplotlib
 import matplotlib.pyplot as plt
 
-COLOURS = ["#91CCCC", "#FF8FA9", "#CC91BC", "#3F9999", "#A5FFB8"]
+COLOURS = ["#2F357C", "#E69B00", "#BF3729", "#9D9CD5", "#6C5D9E"]
 plt.rcParams["axes.prop_cycle"] = cycler.cycler(color=COLOURS)
 plt.rcParams["figure.dpi"] = 350
 plt.rcParams["savefig.bbox"] = "tight"

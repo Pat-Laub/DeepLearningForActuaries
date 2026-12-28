@@ -5,7 +5,7 @@ plt.rcParams["font.family"] = "serif"
 plt.rcParams["axes.spines.right"] = False
 plt.rcParams["axes.spines.top"] = False
 
-OBSERVED, FORECAST, UNKNOWN = "#3F9999", "#FF8FA9", "#CCCCCC"
+OBSERVED, FORECAST, UNKNOWN = "#2F357C", "#E69B00", "#CCCCCC"
 
 np.random.seed(7)
 T = 18

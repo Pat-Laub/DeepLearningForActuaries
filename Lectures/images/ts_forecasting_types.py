@@ -5,8 +5,8 @@ from matplotlib.patches import Rectangle
 
 plt.rcParams["font.family"] = "serif"
 
-COLOURS = {"A": "#3F9999", "B": "#FF8FA9", "C": "#CC91BC"}
-MODEL_COLOUR = "#91CCCC"
+COLOURS = {"A": "#2F357C", "B": "#E69B00", "C": "#BF3729"}
+MODEL_COLOUR = "#9D9CD5"
 N, PAST = 60, 40
 
 
