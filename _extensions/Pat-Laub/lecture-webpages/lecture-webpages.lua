@@ -70,6 +70,17 @@ local script = [[<script>
 // Quarto floats its light/dark button at the top right if the sidebar, which a
 // phone hides, has none.
 document.querySelector('#quarto-sidebar .quarto-color-scheme-toggle')?.remove();
+// A phone has a header to put it in, beside the search.
+document.addEventListener('DOMContentLoaded', () => {
+  const toggle = document.querySelector('.quarto-color-scheme-toggle.top-right');
+  const header = document.querySelector('.quarto-secondary-nav .container-fluid');
+  if (!toggle || !header) return;
+  const phone = matchMedia('(max-width: 991.98px)');
+  const button = toggle.closest('.quarto-color-scheme-toggle-container') ?? toggle;
+  const place = () => (phone.matches ? header : document.body).append(button);
+  phone.addEventListener('change', place);
+  place();
+});
 window.addEventListener('load', () => {
   const all = selector => document.querySelectorAll('main ' + selector);
   for (const header of all('.callout-header[data-bs-toggle]')) {
