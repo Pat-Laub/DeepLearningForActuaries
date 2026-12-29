@@ -151,15 +151,32 @@
     panel.hidden = false;
     stage.classList.add('deck-stage-thumbs');
     if (here) here.scrollIntoView({ block: 'center', inline: 'center' });
+    share();
   }
 
   function close() {
     if (!isOpen()) return;
     panel.hidden = true;
     stage.classList.remove('deck-stage-thumbs');
+    share();
   }
 
   function toggle() { isOpen() ? close() : open(); }
+
+  // Every screen showing the deck opens and closes the overview together, where
+  // annotate's multiplex is there to carry the message.
+  var wanted = false;
+  function share() {
+    if (!panel) return;
+    document.dispatchEvent(Object.assign(new CustomEvent('send'),
+      { content: { a: 'overview', on: isOpen() } }));
+  }
+  document.addEventListener('welcome', share);
+  document.addEventListener('received', function (event) {
+    if (!event.content || event.content.a !== 'overview') return;
+    wanted = event.content.on;
+    wanted ? open() : close();
+  });
 
   // Reveal's overview steps a card at a time, keeping the row where the next
   // column is long enough. Left to reveal, a linear deck would take these keys
@@ -195,6 +212,7 @@
       // Claiming the stage's overview hook is what takes the grid button off
       // Reveal.toggleOverview; deck-stage.html calls this if it is set.
       stage.deckOverview = toggle;
+      if (wanted) open();   // asked for before the pictures were listed
       // Whatever moved the deck -- these keys, or reveal's own Home, End and
       // shifted arrows -- the highlight follows it.
       Reveal.on('slidechanged', function () {
