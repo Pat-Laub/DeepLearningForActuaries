@@ -10,6 +10,9 @@ format-links:
   - text: Slides (PDF)
     href: python-for-data-science.pdf
     icon: file-pdf
+include-after-body: _live-python.html
+resources:
+  - data/cal_housing_py3.pkz
 ---
 
 ```{python}
@@ -271,10 +274,18 @@ Once you've learned this pattern for `LinearRegression`, you've largely learned 
 ## Set aside a fraction for a test set
 
 ```{python}
-#| echo: false
+#| classes: live-only
 from sklearn.datasets import make_regression
 
 X, y = make_regression(n_samples=10_000, n_features=4, random_state=0)
+
+import sys
+
+if sys.platform == "emscripten":
+    # The browser's scikit-learn is older, with C = 1 / alpha instead of alpha
+    LogisticRegression = lambda alpha=1.0, Model=LogisticRegression, **options: Model(
+        C=1 / alpha if alpha else np.inf, **options
+    )
 ```
 
 Off-screen I have loaded up a larger `X` & `y` dataset:
@@ -604,6 +615,7 @@ We'll revisit this California housing problem in the **AI and Deep Learning** le
 ## Package Versions {.appendix data-visibility="uncounted"}
 
 ```{python}
+#| classes: not-live
 from watermark import watermark
 print(watermark(python=True, packages="matplotlib,numpy,pandas,seaborn,scikit-learn,scipy"))
 ```

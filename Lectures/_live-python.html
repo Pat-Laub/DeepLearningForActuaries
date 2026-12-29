@@ -1,0 +1,569 @@
+<!-- Lets readers edit and run the Python on a page. Nothing is downloaded until the first run.
+     `classes: live-only` on a cell hides it but lets those below use it; `not-live` leaves a cell alone. -->
+<style>
+.live-only { display: none; }
+
+.live-code { display: block; position: relative; cursor: text; }
+
+.live-editor {
+  position: absolute; top: 0; left: 0; box-sizing: border-box; margin: 0; border: 0; overflow: hidden; resize: none;
+  background: none; color: inherit; -webkit-text-fill-color: transparent;
+  font: inherit; letter-spacing: inherit; tab-size: inherit; white-space: pre;
+}
+.live-code .live-editor:focus { outline: 0; box-shadow: none; }
+.cell-code:has(.live-editor:focus) { box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 40%, transparent); }
+
+.live-run {
+  --size: 44px;
+  position: absolute; top: 0; right: 0; z-index: 3; width: var(--size); height: min(var(--size), 100%); margin: 0; padding: 0;
+  display: grid; place-items: center; border: 0; border-radius: inherit; background: inherit; color: inherit; touch-action: manipulation;
+}
+.reveal .live-run { --size: 36px; }
+.reveal .cell-code:has(> .live-run) { position: relative; }
+.live-run svg { width: 20px; height: 20px; fill: currentColor; opacity: 0.6; }
+.live-run:hover svg, .live-run:focus-visible svg, .live-busy .live-run svg { opacity: 1; }
+.live-run:not([data-status=""])::before {
+  content: attr(data-status); position: absolute; right: 100%; max-width: 14em; padding-left: 0.5em;
+  background: inherit; font-size: 0.8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.code-copy-outer-scaffold:has(.live-run) > .code-copy-button {
+  right: 44px; height: min(44px, 100%); margin: 0; display: grid; align-items: center; line-height: 1;
+}
+.reveal .code-copy-outer-scaffold:has(.live-run) > .code-copy-button { right: 36px; height: min(36px, 100%); }
+@media screen { main .cell-code:has(> .live-run) { border-right: 44px solid transparent; } }
+.live-busy .code-copy-button { visibility: hidden; }
+.live-busy .live-run .play, .cell:not(.live-busy) .live-run .stop { display: none; }
+.stage-chrome-auto-hide:not(.stage-chrome-awake) .cell:not(.live-busy) .live-run:not(:focus-visible) { opacity: 0; }
+
+.live-stale > .cell-output { opacity: 0.4; }
+.live-input { border: 0; border-bottom: 1px solid; outline: 0; background: none; color: inherit; font: inherit; }
+
+@media print { .live-run { display: none; } }
+</style>
+
+<script type="module">
+// Each version also fixes the versions of its packages, so the pages keep working until this is changed.
+const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+
+// ── Python, in a worker so that a long loop can be stopped ──
+
+function pythonWorker(PYODIDE, page) {
+  let current, answer;
+  self.show = (kind, content) => postMessage({ id: current, kind, content });
+  self.ask = () => new Promise(resolve => { answer = resolve; self.show('input'); });
+
+  const ready = (async () => {
+    const { loadPyodide } = await import(PYODIDE + 'pyodide.mjs');
+    // Pyodide only logs that its download failed, then waits for it forever.
+    const failure = new Promise((_, reject) => {
+      const { warn } = console;
+      console.warn = (...text) => {
+        warn(...text);
+        if (text[0] === 'wasm instantiation failed!') reject(new Error(text[0]));
+      };
+    });
+    const python = await Promise.race([failure, loadPyodide({
+      indexURL: PYODIDE,
+      env: { HOME: '/home/pyodide', MPLBACKEND: 'agg', SCIKIT_LEARN_DATA: 'data' },
+    })]);
+    // Get the packages that some code imports, and the data that scikit-learn can't download in a browser.
+    const housing = 'data/cal_housing_py3.pkz';
+    self.prepare = async code => {
+      const failures = [];
+      const callbacks = {
+        messageCallback: text => text.startsWith('Loading') && self.show('status', text + '…'),
+        errorCallback: text => failures.push(text),
+      };
+      await python.loadPackagesFromImports(code, callbacks);
+      if (code.includes('fetch_california_housing(')) await python.loadPackage('pandas', callbacks); // for as_frame
+      if (failures.length) throw new Error(failures[0]);
+      if (!code.includes('fetch_california_housing(') || python.FS.analyzePath(housing).exists) return;
+      const response = await fetch(new URL(housing, page));
+      if (!response.ok) throw new Error(`${housing} is missing`);
+      python.FS.mkdirTree('data');
+      python.FS.writeFile(housing, new Uint8Array(await response.arrayBuffer()));
+    };
+    return python.runPython(String.raw`
+import ast, base64, builtins, dis, inspect, io, json, linecache, pprint, sys, traceback, types, warnings
+from contextlib import redirect_stderr, redirect_stdout
+from importlib.util import find_spec
+
+from js import ask, prepare, show
+from pyodide.code import eval_code_async
+from pyodide.ffi import can_run_sync, run_sync
+
+warnings.simplefilter("ignore")
+
+
+def names(statement):
+    """The names a statement reads, those it sets, and whether it's sure to set them."""
+    module = compile(ast.Module([statement], []), "", "exec", ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+    reads, sets, blocks = set(), set(), [module]
+    while blocks:
+        block = blocks.pop()
+        blocks += [const for const in block.co_consts if isinstance(const, types.CodeType)]
+        for step in dis.get_instructions(block):
+            if step.opname in ("LOAD_NAME", "LOAD_GLOBAL"):
+                reads.add(step.argval)
+            elif step.opname == "STORE_NAME" and block is module:
+                sets.add(step.argval)
+    sure = not isinstance(statement, (ast.If, ast.For, ast.While, ast.Try, ast.Match))
+    return reads - set(dir(builtins)), sets, sure
+
+
+def needed(cells):
+    """The statements above the last cell that its variables depend on."""
+    chosen, wanted = [], set()
+    for cell in reversed(cells):
+        try:
+            statements = ast.parse(cell).body
+        except SyntaxError:
+            continue
+        for statement in reversed(statements):
+            reads, sets, sure = names(statement)
+            if cell is not cells[-1]:
+                if not wanted & (reads | sets):
+                    continue
+                chosen.insert(0, statement)
+            wanted = (wanted - sets if sure else wanted) | reads
+    return chosen
+
+
+def match_setup():
+    """The settings from setup.py, for the packages that have been loaded."""
+    if find_spec("numpy"):
+        import numpy
+
+        numpy.set_printoptions(precision=2)
+    if find_spec("pandas"):
+        import pandas
+
+        pandas.options.display.max_rows = 6
+    if find_spec("matplotlib"):
+        import matplotlib.pyplot as plt
+
+        plt.rcParams.update({
+            "axes.prop_cycle": plt.cycler(color=["#2F357C", "#E69B00", "#BF3729", "#9D9CD5", "#6C5D9E"]),
+            "axes.spines.right": False, "axes.spines.top": False,
+            "figure.dpi": 350, "figure.figsize": (5, 2), "font.family": "serif",
+        })
+
+
+OURS = "<cell>", "<above"
+
+
+class Output(io.TextIOBase):
+    def __init__(self):
+        self.waiting, self.room = "", 100_000
+
+    def write(self, text):
+        self.waiting += text
+        if "\n" in text:
+            self.flush()
+        return len(text)
+
+    def flush(self):
+        if self.waiting and self.room > 0:
+            self.room -= len(self.waiting)
+            show("text", self.waiting if self.room > 0 else "[Too much output to show]\n")
+        self.waiting = ""
+
+
+class Printer(pprint.PrettyPrinter):
+    """Writes types as Jupyter does: int, not <class 'int'>."""
+
+    def format(self, value, *args):
+        if isinstance(value, type):
+            module = "" if value.__module__ in ("builtins", "__main__") else value.__module__ + "."
+            return module + value.__qualname__, True, False
+        return super().format(value, *args)
+
+
+def display(value):
+    plt = sys.modules.get("matplotlib.pyplot")
+    if plt and plt.get_fignums():
+        for number in plt.get_fignums():
+            image = io.BytesIO()
+            plt.figure(number).savefig(image, format="png", bbox_inches="tight")
+            show("image", base64.b64encode(image.getvalue()).decode())
+        plt.close("all")
+    elif hasattr(type(value), "_repr_html_"):
+        show("html", value._repr_html_())
+    elif isinstance(value, str):
+        show("value", repr(value))
+    elif value is not None:
+        show("value", Printer(width=79, sort_dicts=False).pformat(value))
+
+
+def ask_reader(prompt=""):
+    if not can_run_sync():
+        raise RuntimeError("This browser is too old to wait for input()") from None
+    print(prompt, end="", flush=True)
+    return run_sync(ask())
+
+
+def ask_nobody(prompt=""):
+    raise EOFError
+
+
+def explain(error, number):
+    """An error laid out as Jupyter does, in pieces of [colour, text]."""
+    kind = type(error).__name__
+    message = "\n".join([str(error), *getattr(error, "__notes__", [])])
+
+    if isinstance(error, SyntaxError) and error.filename == "<cell>":
+        text = (error.text or "").rstrip()
+        caret = max((error.offset or 1) - 1 - (len(text) - len(text.lstrip())), 0)
+        return [
+            ["cyan", "  Cell "], ["green", f"{number}line {error.lineno}\n"],
+            ["red", f"    {text.lstrip()}\n"], ["", f"    {' ' * caret}^\n"],
+            ["red", f"{kind}:"], ["", f" {error.msg}"],
+        ]
+
+    pieces = []
+    if cause := error.__cause__ or (None if error.__suppress_context__ else error.__context__):
+        link = (
+            "The above exception was the direct cause of the following exception:" if error.__cause__
+            else "During handling of the above exception, another exception occurred:"
+        )
+        pieces += [*explain(cause, number), ["", f"\n\n{link}\n\n"]]
+    else:
+        pieces.append(["red", "-" * 75 + "\n"])
+    pieces += [["red", kind], ["", "Traceback (most recent call last)\n".rjust(76 - len(kind))]]
+
+    here = explain.__code__.co_filename
+    frames = [(frame.f_code, line) for frame, line in traceback.walk_tb(error.__traceback__)]
+    frames = [(code, line) for code, line in frames if code.co_filename != here]
+    while any(code.co_filename.startswith(OURS) for code, _ in frames) and not frames[0][0].co_filename.startswith(OURS):
+        frames.pop(0)
+    for code, line in frames:
+        lines = linecache.getlines(code.co_filename)
+        first, last = 1, len(lines)
+        if code.co_filename == "<cell>":
+            pieces += [["cyan", "Cell "], ["green", f"{number}line {line}"]]
+        elif code.co_filename.startswith(OURS):
+            pieces += [["cyan", "A cell above"]]
+        else:
+            pieces += [["cyan", "File "], ["green", f"{code.co_filename}:{line}"]]
+        if code.co_name != "<module>":
+            args, rest, options = inspect.getargs(code)
+            args += [f"*{rest}"] * bool(rest) + [f"**{options}"] * bool(options)
+            pieces += [["", ", in "], ["cyan", code.co_qualname], ["blue", f"({', '.join(args)})"]]
+            first, last = code.co_firstlineno, min(last, max(end for *_, end in code.co_lines() if end))
+        pieces.append(["", "\n"])
+        for i in range(max(first, line - 4), min(last, line + 3) + 1):
+            arrow = "-" * (5 - len(str(i))) + "> " if i == line else ""
+            pieces += [["green", f"{arrow}{i}".rjust(7)], ["code", f" {lines[i - 1].rstrip()}"], ["", "\n"]]
+        pieces.append(["", "\n"])
+    return [*pieces, ["red", kind], ["", f": {message}"]]
+
+
+async def run(cells, number):
+    """Run the last cell as if the page had just been run down to it."""
+    cells = json.loads(cells)
+    namespace = {"__name__": "__main__"}
+
+    async def execute(code, filename):
+        linecache.cache[filename] = len(code), None, code.splitlines(True), filename
+        return await eval_code_async(code, namespace, filename=filename)
+
+    def show_error(error):
+        show("error", json.dumps(explain(error, number)))
+
+    above = needed(cells)
+    await prepare("\n".join(map(ast.unparse, above)))
+    await prepare(cells[-1])
+    match_setup()
+
+    builtins.input = ask_nobody
+    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+        for i, statement in enumerate(above):
+            try:
+                await execute(ast.unparse(statement), f"<above {i + 1}>")
+            except BaseException as error:
+                # Some cells fail on purpose, but without its variables this one would mislead.
+                if names(statement)[1]:
+                    return show_error(error)
+        if plt := sys.modules.get("matplotlib.pyplot"):
+            plt.close("all")
+
+    builtins.input = ask_reader
+    sys.modules.pop("this", None)
+    output = Output()
+    with redirect_stdout(output), redirect_stderr(output):
+        try:
+            value = await execute(cells[-1], "<cell>")
+            output.flush()
+            display(value)
+        except BaseException as error:
+            output.flush()
+            show_error(error)
+
+
+run
+`);
+  })();
+
+  let queue = Promise.resolve();
+  self.onmessage = ({ data }) => {
+    if ('answer' in data) return answer(data.answer);
+    queue = queue.then(async () => {
+      current = data.id;
+      try {
+        const run = await ready;
+        self.show('status', '');
+        await run(JSON.stringify(data.cells), data.number);
+      } catch (error) {
+        console.error(error);
+        return self.show('failed');
+      }
+      self.show('done');
+    });
+  };
+}
+
+// ── The page ──
+
+const make = (tag, properties = {}, ...children) => {
+  const element = Object.assign(document.createElement(tag), properties);
+  element.append(...children);
+  return element;
+};
+
+// Not all of the text, as code annotations are in there too.
+const linesOf = code => [...code.querySelectorAll(':scope > span')];
+
+const cells = [...document.querySelectorAll('.cell')].flatMap(element => {
+  const code = element.querySelector(':scope:not(.not-live) .cell-code code.python');
+  if (!code) return [];
+  const source = linesOf(code).map(line => line.textContent).join('\n');
+  // The number that Jupyter gave the cell is only on the page if there's an error in its output.
+  const number = element.querySelector('.cell-output-error')?.textContent.match(/In\[\d+\], /)?.[0] ?? '';
+  // Some output is in a chunk of its own below the code, such as the answer to a quiz.
+  const next = element.nextElementSibling;
+  const apart = !element.querySelector('.cell-output') && next?.matches('.cell, .fragment') &&
+    !next.querySelector('.cell-code') && next.querySelector('.cell-output') && next;
+  return [{ element, code, source, ran: source, number, apart }];
+});
+
+let worker;
+
+function startWorker() {
+  const source = `(${pythonWorker})(${JSON.stringify(PYODIDE)}, ${JSON.stringify(document.baseURI)})`;
+  worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })), { type: 'module' });
+  worker.onmessage = ({ data }) => receive(cells[data.id], data.kind, data.content);
+}
+
+function run(cell) {
+  if (!worker) startWorker();
+  setBusy(cell, true, 'Loading Python…');
+  cell.ran = cell.source;
+  cell.fresh = false;
+  const id = cells.indexOf(cell);
+  worker.postMessage({ id, number: cell.number, cells: cells.slice(0, id + 1).map(other => other.source) });
+}
+
+function stop() {
+  worker.terminate();
+  worker = null;
+  for (const cell of cells.filter(cell => cell.busy)) setBusy(cell, false);
+  document.querySelector('.live-input')?.remove();
+}
+
+function setBusy(cell, busy, status = '') {
+  cell.busy = busy;
+  cell.element.classList.toggle('live-busy', busy);
+  cell.button.dataset.status = status;
+  cell.button.ariaLabel = cell.button.title = busy ? 'Stop' : 'Run (Shift+Enter)';
+}
+
+function receive(cell, kind, content) {
+  if (kind === 'status') return setBusy(cell, true, content);
+  if (kind === 'failed') {
+    stop();
+    return setBusy(cell, false, 'Couldn’t load Python');
+  }
+  if (!cell.fresh) {
+    cell.element.querySelectorAll('.cell-output').forEach(output => output.remove());
+    if (cell.apart) cell.apart.remove();
+    cell.element.classList.toggle('live-stale', cell.source !== cell.ran);
+    cell.fresh = true;
+  }
+  if (kind === 'done') return setBusy(cell, false);
+
+  const add = (type, ...children) =>
+    cell.element.append(make('div', { className: `cell-output cell-output-${type}` }, ...children));
+  const addText = (type, ...text) => add(type, make('pre', {}, make('code', {}, ...text)));
+
+  if (kind === 'text') {
+    if (!cell.element.lastElementChild.matches('.cell-output-stdout')) addText('stdout');
+    cell.element.lastElementChild.querySelector('code').append(content);
+  } else if (kind === 'value') {
+    addText('display', content);
+  } else if (kind === 'error') {
+    const pieces = JSON.parse(content).flatMap(([colour, text]) => {
+      if (colour !== 'code') return make('span', { className: colour && `ansi-${colour}-fg` }, text);
+      const [line] = highlight(text);
+      line.querySelectorAll('span').forEach(span => {
+        const type = span.textContent === 'self' ? '' : span.className;
+        span.className = { st: 'ansi-yellow-fg', dv: 'ansi-green-fg', fl: 'ansi-green-fg' }[type] ?? '';
+        if (['im', 'cf', 'kw', 'va'].includes(type)) span.style = 'font-weight:bold;color:rgb(0,135,0)';
+        if (type === 'co') span.style = 'color:rgb(95,135,135)';
+      });
+      return line;
+    });
+    add('error', make('div', { className: 'ansi-escaped-output' }, make('pre', {}, ...pieces)));
+  } else if (kind === 'image') {
+    add('display', make('img', { src: `data:image/png;base64,${content}`, alt: 'Plot' }));
+  } else if (kind === 'html') {
+    const holder = make('div', { innerHTML: content });
+    holder.querySelectorAll('table.dataframe').forEach(table => {
+      table.className = 'dataframe caption-top table table-sm table-striped small';
+    });
+    add('display', holder);
+  } else if (kind === 'input') {
+    if (!cell.element.lastElementChild.matches('.cell-output-stdout')) addText('stdout');
+    const input = make('input', { className: 'live-input', ariaLabel: 'Input for the program' });
+    input.addEventListener('keydown', event => {
+      event.stopPropagation();
+      if (event.key !== 'Enter') return;
+      input.replaceWith(input.value + '\n');
+      worker.postMessage({ answer: input.value });
+    });
+    cell.element.lastElementChild.querySelector('code').append(input);
+    input.focus();
+  }
+}
+
+// ── The editor: a see-through text box over the highlighted code ──
+
+const words = {
+  im: 'import from as',
+  cf: 'if elif else for while break continue return with try except finally raise pass assert yield async await del',
+  kw: 'and or not in is def class lambda global nonlocal',
+  va: 'True False None self',
+  bu: 'abs all any bool dict dir divmod enumerate filter float format getattr hasattr help input int isinstance iter ' +
+    'len list map max min next open pow print range repr reversed round set sorted str sum tuple type zip',
+};
+const wordTypes = new Map(Object.entries(words).flatMap(([type, list]) => list.split(' ').map(word => [word, type])));
+const string = `(?:"""[^]*?(?:"""|$)|'''[^]*?(?:'''|$)|"(?:\\\\.|[^"\\\\\\n])*"?|'(?:\\\\.|[^'\\\\\\n])*'?)`;
+const token = new RegExp([
+  '(?<co>#.*)',
+  `(?<ss>(?:[fF][rR]?|[rR][fF])${string})`,
+  `(?<st>[rRbBuU]{0,2}${string})`,
+  '(?<word>[\\p{L}_][\\p{L}\\p{N}_]*)',
+  '(?<fl>\\d[\\d_]*\\.[\\d_]*(?:e[+-]?\\d+)?|\\.\\d[\\d_]*|\\d[\\d_]*e[+-]?\\d+)',
+  '(?<dv>\\d[\\d_]*)',
+  '(?<op>[+*/%|=<>!^&~@-]+)',
+].join('|'), 'gu');
+
+function highlight(source) {
+  const lines = [make('span', {}, make('a'))];
+  const add = (type, text) => text.split('\n').forEach((part, i) => {
+    if (i) lines.push('\n', make('span', {}, make('a')));
+    if (part) lines.at(-1).append(type ? make('span', { className: type }, part) : part);
+  });
+  const scan = text => {
+    let end = 0;
+    for (const { 0: found, index, groups } of text.matchAll(token)) {
+      add('', text.slice(end, index));
+      end = index + found.length;
+      if (groups.ss) {
+        for (const part of found.split(/(?<!\{)(\{[^{}]+\})/)) {
+          if (!/^\{[^{}]+\}$/.test(part)) { add('ss', part); continue; }
+          add('sc', '{');
+          scan(part.slice(1, -1));
+          add('sc', '}');
+        }
+      } else {
+        add(groups.word ? wordTypes.get(found) : Object.keys(groups).find(type => groups[type]), found);
+      }
+    }
+    add('', text.slice(end));
+  };
+  scan(source);
+  return lines;
+}
+
+function edit(cell, caret) {
+  const { code } = cell;
+  // Each line starts with an <a>, which holds its number on the slides.
+  const box = code.getBoundingClientRect();
+  const start = code.querySelector(':scope > span > a').getBoundingClientRect().right;
+  const left = (start - box.left) * code.offsetWidth / box.width;
+
+  const editor = make('textarea', {
+    className: 'live-editor', value: cell.source, spellcheck: false, autocapitalize: 'off', ariaLabel: 'Python code',
+  });
+  editor.setAttribute('autocorrect', 'off');
+  editor.setAttribute('data-prevent-swipe', '');
+  const fit = () => {
+    const { paddingTop, paddingBottom } = getComputedStyle(code);
+    const height = code.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+    editor.style.padding = `${paddingTop} 0 0 ${left}px`;
+    editor.style.lineHeight = `${height / cell.source.split('\n').length}px`;
+    editor.style.width = editor.style.height = '100%';
+    editor.style.width = `${Math.max(code.scrollWidth, editor.scrollWidth)}px`;
+  };
+  const type = text => document.execCommand('insertText', false, text);
+
+  editor.addEventListener('input', () => {
+    cell.source = editor.value;
+    while (editor.previousSibling) editor.previousSibling.remove();
+    editor.before(...highlight(cell.source));
+    cell.element.classList.toggle('live-stale', cell.source !== cell.ran);
+    fit();
+  });
+  editor.addEventListener('keydown', event => {
+    event.stopPropagation(); // Reveal has shortcuts of its own
+    if (event.key === 'Enter' && (event.shiftKey || event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      if (!cell.busy) run(cell);
+    } else if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      const before = editor.value.slice(0, editor.selectionStart).split('\n').at(-1);
+      type('\n' + before.match(/^ */)[0] + (/:\s*(#.*)?$/.test(before) ? '    ' : ''));
+    } else if (event.key === 'Tab' && !event.shiftKey) {
+      event.preventDefault();
+      type('    ');
+    } else if (event.key === 'Escape') {
+      editor.blur();
+    }
+  });
+  editor.addEventListener('blur', () => editor.remove());
+
+  code.append(editor);
+  fit();
+  editor.focus({ preventScroll: true });
+  editor.setSelectionRange(caret, caret);
+}
+
+for (const cell of cells) {
+  cell.button = make('button', {
+    type: 'button', className: 'live-run',
+    innerHTML: '<svg viewBox="0 0 16 16" aria-hidden="true"><path class="play" d="M4 2v12l10-6z"/>' +
+      '<path class="stop" d="M3 3h10v10H3z"/></svg>',
+  });
+  setBusy(cell, false);
+  cell.button.addEventListener('click', () => (cell.busy ? stop() : run(cell)));
+  cell.code.closest('.cell-code').append(cell.button);
+
+  cell.code.classList.add('live-code');
+  cell.code.addEventListener('click', event => {
+    const selection = getSelection();
+    if (event.target.matches('.live-editor') || !selection.isCollapsed) return;
+    let caret = 0;
+    for (const line of linesOf(cell.code)) {
+      if (line.contains(selection.anchorNode)) {
+        const before = document.createRange();
+        before.selectNodeContents(line);
+        before.setEnd(selection.anchorNode, selection.anchorOffset);
+        caret += before.toString().length;
+        break;
+      }
+      caret += line.textContent.length + 1;
+    }
+    edit(cell, caret);
+  });
+}
+</script>
