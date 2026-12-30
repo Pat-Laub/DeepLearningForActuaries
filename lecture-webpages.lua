@@ -81,6 +81,10 @@ document.addEventListener('DOMContentLoaded', () => {
   phone.addEventListener('change', place);
   place();
 });
+// Safari and Firefox print without the pictures still waiting to be scrolled to.
+window.addEventListener('beforeprint', () => {
+  for (const img of document.querySelectorAll('img[loading="lazy"]')) img.loading = 'eager';
+});
 window.addEventListener('load', () => {
   const all = selector => document.querySelectorAll('main ' + selector);
   for (const header of all('.callout-header[data-bs-toggle]')) {
