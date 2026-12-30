@@ -81,6 +81,31 @@ document.addEventListener('DOMContentLoaded', () => {
   phone.addEventListener('change', place);
   place();
 });
+// A lecture can have hundreds of formulas. Quarto draws them all before the page shows,
+// so keep those far down until the first screen is finished. They stay in order, as a
+// formula can define a macro for later ones.
+window.addEventListener('DOMContentLoaded', () => {
+  const maths = [...document.querySelectorAll('.math')];
+  const first = maths.findIndex(el => el.getBoundingClientRect().top > 2 * innerHeight);
+  if (!window.katex || location.hash || first < 0) return;
+  const far = new Set(maths.slice(first)), waiting = [], render = katex.render;
+  katex.render = (...formula) => far.has(formula[1]) ? waiting.push(formula) : render(...formula);
+  const finish = () => {
+    far.clear();
+    for (const formula of waiting.splice(0)) katex.render(...formula);
+  };
+  for (const event of ['load', 'scroll', 'beforeprint']) window.addEventListener(event, finish, { capture: true, once: true });
+  requestAnimationFrame(() => document.fonts.ready.then(() => setTimeout(finish)));
+}, true);
+// Fetch another page of the site once the pointer rests on its link, so that it opens sooner.
+let resting;
+document.addEventListener('pointerover', event => {
+  clearTimeout(resting);
+  const link = event.target.closest('a[href]');
+  if (event.pointerType === 'touch' || link?.origin !== location.origin ||
+      link.pathname === location.pathname || !/(\/|\.html)$/.test(link.pathname)) return;
+  resting = setTimeout(() => fetch(link.href).catch(() => {}), 65);
+});
 // Safari and Firefox print without the pictures still waiting to be scrolled to.
 // Loading them on beforeprint is too late: Chrome prints without them, and Safari's
 // pages can come out blank.
@@ -93,7 +118,7 @@ window.addEventListener('keydown', async event => {
   }));
   window.print();
 });
-window.addEventListener('load', () => {
+window.addEventListener('load', async () => {
   const all = selector => document.querySelectorAll('main ' + selector);
   for (const header of all('.callout-header[data-bs-toggle]')) {
     header.setAttribute('role', 'button');
@@ -104,6 +129,9 @@ window.addEventListener('load', () => {
       header.click();
     });
   }
+  // Laying out the last formulas asks for their fonts, and they are too wide until then.
+  document.body.getBoundingClientRect();
+  await document.fonts.ready;
   for (const el of all(':is(.cell-output, .sourceCode, pre, table, p, .katex-display)')) {
     const scrolls = (size, room, overflow) => size > room + 1 && /auto|scroll/.test(overflow);
     const style = getComputedStyle(el);
