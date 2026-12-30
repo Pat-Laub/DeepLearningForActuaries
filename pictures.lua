@@ -16,7 +16,7 @@ function Image(image)
   if not (attributes.width and attributes.height) then
     local size = natural_size(image.src)
     if not size then return end
-    attributes.style = ('contain-intrinsic-size:%dpx %dpx;aspect-ratio:%d/%d;%s'):format(
+    attributes.style = ('contain-intrinsic-size:%dpx %dpx;aspect-ratio:auto %d/%d;%s'):format(
       size.width, size.height, size.width, size.height, attributes.style or '')
   end
   attributes.loading = 'lazy'
