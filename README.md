@@ -31,10 +31,10 @@ The slides and web pages also use five extensions shared with other courses, eac
 Don't edit these copies; styles for this course alone go in `revealjs-style.scss`. To take a newer release (this needs a clean working tree):
 
 ```shell
-git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-slides https://github.com/Pat-Laub/lecture-slides dist-v0.18.0
-git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-webpages https://github.com/Pat-Laub/lecture-webpages dist-v0.1.1
-git subtree pull --squash --prefix _extensions/Pat-Laub/annotate https://github.com/Pat-Laub/annotate annotate-dist-v0.56.1
-git subtree pull --squash --prefix _extensions/Pat-Laub/sync-safe https://github.com/Pat-Laub/sync-safe dist-v0.1.1
+git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-slides https://github.com/Pat-Laub/lecture-slides v0.22.2
+git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-webpages https://github.com/Pat-Laub/lecture-webpages v0.1.4
+git subtree pull --squash --prefix _extensions/Pat-Laub/annotate https://github.com/Pat-Laub/annotate v0.59.0
+git subtree pull --squash --prefix _extensions/Pat-Laub/sync-safe https://github.com/Pat-Laub/sync-safe v0.1.1
 ```
 
 You'll also need a few system tools that aren't Python packages: [GraphViz](https://graphviz.org/) (for diagram rendering), [Poppler](https://poppler.freedesktop.org/) (for the thumbnails in the slide overview) and Google Chrome (to print the slide PDFs). Rendering still works without the last two, but skips the thumbnails or PDFs. On macOS with [Homebrew](https://brew.sh/) you can install the first two via the included `Brewfile`:
