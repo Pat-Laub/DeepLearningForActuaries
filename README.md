@@ -18,7 +18,7 @@ If you prefer not to activate the environment in your shell, you can still run c
 
 The [reveal-auto-agenda](https://github.com/andrie/reveal-auto-agenda#readme) extension (which automatically generates the `agenda` slides inside the reveal.js slides from the header structure) is bundled in `_extensions/`, so there's no install step. To refresh it to the latest upstream version, run `quarto update andrie/reveal-auto-agenda` from the repository root (or `quarto add andrie/reveal-auto-agenda` to re-add it if the folder is ever removed).
 
-The slides and web pages also use six extensions shared with other courses, each copied into this repository as a git subtree, so there's no install step for these either:
+The slides and web pages also use five extensions and a theme shared with other courses, each copied into this repository as a git subtree, so there's no install step for these either:
 
 | Folder | What it does |
 |---|---|
