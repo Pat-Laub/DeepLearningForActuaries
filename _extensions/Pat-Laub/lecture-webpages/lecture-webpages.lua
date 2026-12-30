@@ -82,8 +82,16 @@ document.addEventListener('DOMContentLoaded', () => {
   place();
 });
 // Safari and Firefox print without the pictures still waiting to be scrolled to.
-window.addEventListener('beforeprint', () => {
-  for (const img of document.querySelectorAll('img[loading="lazy"]')) img.loading = 'eager';
+// Loading them on beforeprint is too late: Chrome prints without them, and Safari's
+// pages can come out blank.
+window.addEventListener('keydown', async event => {
+  if (event.key !== 'p' || !(event.metaKey || event.ctrlKey)) return;
+  event.preventDefault();
+  await Promise.all([...document.querySelectorAll('img[loading="lazy"]')].map(img => {
+    img.loading = 'eager';
+    return img.decode().catch(() => {});
+  }));
+  window.print();
 });
 window.addEventListener('load', () => {
   const all = selector => document.querySelectorAll('main ' + selector);
