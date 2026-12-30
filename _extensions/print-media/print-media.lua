@@ -172,7 +172,6 @@ function Pandoc(doc)
 
   quarto.doc.add_html_dependency({
     name = "print-media",
-    version = "0.2.1",
     scripts = {pandoc.path.join({script_dir, "print-media.js"})},
     stylesheets = {pandoc.path.join({script_dir, "print-media.css"})},
   })
