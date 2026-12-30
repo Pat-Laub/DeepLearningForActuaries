@@ -10,8 +10,11 @@ document.addEventListener('load', function build() {
   var deck = document.querySelector('.reveal');
   var shell = document.createElement('div');
   shell.className = 'deck-viewport-shell';
-  shell.innerHTML = '<div class="deck-stage" data-deck-stage></div>';
+  shell.innerHTML = '<div class="deck-stage" data-deck-stage></div><div class="deck-overlay"></div>';
   var stage = shell.firstElementChild;
+  // Lies exactly over the stage, and stays put while the stage is zoomed:
+  // annotate's panel goes in it.
+  stage.deckOverlay = shell.lastElementChild;
   deck.before(shell);
   // Quarto 1's classes for a slide, which the stylesheets select on, and for a
   // section's title slide, which reveal.js centres. Quarto 2 leaves that slide's
@@ -116,6 +119,7 @@ document.addEventListener('load', function build() {
         'px) rotate(90deg) scale(' + fit.scale + ')'
       : 'translate(' + screenLeft + 'px,' + screenTop + 'px) scale(' +
         fit.scale + ')';
+    stage.deckOverlay.style.transform = stage.style.transform;
     stage.dataset.rotated = fit.rotate ? 'true' : 'false';
   }
 
@@ -221,7 +225,11 @@ document.addEventListener('load', function build() {
   window.addEventListener('orientationchange', layoutStage);
   document.addEventListener('fullscreenchange', layoutStage);
   document.addEventListener('webkitfullscreenchange', layoutStage);
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', layoutStage);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', function () {
+    // The on-screen keyboard is over the page, and iOS scrolls to the caret.
+    var field = document.activeElement;
+    if (!field.isContentEditable && !field.matches('textarea, input')) layoutStage();
+  });
   layoutStage();
 
   // Mermaid sizes a diagram's boxes from how big their labels are on screen, so
