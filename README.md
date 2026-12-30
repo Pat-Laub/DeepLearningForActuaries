@@ -9,7 +9,7 @@ Firstly, create a Python environment with all the packages from `requirements.in
 From the repository root, create the environment and install the Python dependencies from `requirements.in`:
 
 ```shell
-uv venv --python 3.13
+uv venv
 source .venv/bin/activate
 uv pip install -r requirements.in
 ```
@@ -18,7 +18,7 @@ If you prefer not to activate the environment in your shell, you can still run c
 
 The [reveal-auto-agenda](https://github.com/andrie/reveal-auto-agenda#readme) extension (which automatically generates the `agenda` slides inside the reveal.js slides from the header structure) is bundled in `_extensions/`, so there's no install step. To refresh it to the latest upstream version, run `quarto update andrie/reveal-auto-agenda` from the repository root (or `quarto add andrie/reveal-auto-agenda` to re-add it if the folder is ever removed).
 
-The slides and web pages also use five extensions shared with other courses, each copied into this repository as a git subtree, so there's no install step for these either:
+The slides and web pages also use six extensions shared with other courses, each copied into this repository as a git subtree, so there's no install step for these either:
 
 | Folder | What it does |
 |---|---|
@@ -26,15 +26,13 @@ The slides and web pages also use five extensions shared with other courses, eac
 | `_extensions/Pat-Laub/lecture-webpages` | [lecture-webpages](https://github.com/Pat-Laub/lecture-webpages): the look of the web pages, light and dark, and how the slides are laid out on them |
 | `_extensions/Pat-Laub/annotate` | [annotate](https://github.com/Pat-Laub/annotate): drawing on the slides (press <kbd>D</kbd>) and saving an annotated PDF |
 | `_extensions/Pat-Laub/sync-safe` | [sync-safe](https://github.com/Pat-Laub/sync-safe): keeps Dropbox from interrupting a render on Windows |
+| `_extensions/Pat-Laub/print-media` | [print-media](https://github.com/Pat-Laub/print-media): prints a still picture in place of an animation or video |
 | `unsw-theme` | the UNSW colours, yellow rail, title slide and logo |
 
-Don't edit these copies; styles for this course alone go in `revealjs-style.scss`. To take a newer release (this needs a clean working tree):
+Don't edit these copies; styles for this course alone go in `revealjs-style.scss`. To take a newer release, run this with a clean working tree, where `<name>` is the last part of the folder's name and `git ls-remote --tags https://github.com/Pat-Laub/<name>` lists the releases:
 
 ```shell
-git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-slides https://github.com/Pat-Laub/lecture-slides v0.22.2
-git subtree pull --squash --prefix _extensions/Pat-Laub/lecture-webpages https://github.com/Pat-Laub/lecture-webpages v0.1.4
-git subtree pull --squash --prefix _extensions/Pat-Laub/annotate https://github.com/Pat-Laub/annotate v0.59.0
-git subtree pull --squash --prefix _extensions/Pat-Laub/sync-safe https://github.com/Pat-Laub/sync-safe v0.1.1
+git subtree pull --squash --prefix <folder> https://github.com/Pat-Laub/<name> <tag>
 ```
 
 You'll also need a few system tools that aren't Python packages: [GraphViz](https://graphviz.org/) (for diagram rendering), [Poppler](https://poppler.freedesktop.org/) (for the thumbnails in the slide overview) and Google Chrome (to print the slide PDFs). Rendering still works without the last two, but skips the thumbnails or PDFs. On macOS with [Homebrew](https://brew.sh/) you can install the first two via the included `Brewfile`:
