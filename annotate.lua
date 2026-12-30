@@ -24,9 +24,13 @@ end
 function Meta(meta)
   if not quarto.doc.is_format('revealjs') then return end
   local html = {}
+  local options = plain(meta.annotate or {})
+  local extension = assert(io.open(quarto.utils.resolve_path('_extension.yml')))
+  options.version = extension:read('a'):match('version: (%S+)')
+  extension:close()
   local function script(text) html[#html + 1] = '<script>\n' .. text .. '\n</script>' end
   script('Reveal.configure(' .. quarto.json.encode({
-    annotate = plain(meta.annotate or {}),
+    annotate = options,
     multiplexRelay = plain(meta['multiplex-relay'] or {})
   }) .. ');')
   for _, name in ipairs(SCRIPTS) do
