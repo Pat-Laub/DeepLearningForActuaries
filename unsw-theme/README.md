@@ -17,7 +17,7 @@ This is not a Quarto extension — it is a stylesheet and a logo, so it is
 vendored as a plain directory rather than through `_extensions/`:
 
 ```sh
-git subtree add --prefix=unsw-theme <repo> unsw-theme-v1.0.0 --squash
+git subtree add --prefix=unsw-theme https://github.com/Pat-Laub/unsw-theme.git <tag> --squash
 ```
 
 ```yaml
@@ -28,6 +28,9 @@ format:
       - unsw-theme/unsw-theme.scss
       - _extensions/Pat-Laub/annotate/annotate.scss
 ```
+
+For dark slides, list `unsw-theme/unsw-theme-dark.scss` straight after
+`unsw-theme.scss`, and use `unsw-theme/unsw-logo-dark.png` as the logo.
 
 For the course's web pages, `unsw-web.scss` puts the same colours on the
 `Pat-Laub/lecture-webpages` extension, and `unsw-web-dark.scss` does the same for its dark
@@ -57,10 +60,13 @@ format:
     include-in-header: unsw-theme/pagella/pagella-metrics.html
 html-math-method:
   method: katex
-  url: "https://cdn.jsdelivr.net/npm/katex@0.18.7/dist/"
+  url: "https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/"
 ```
 
-The files are built by the scripts in ACTL2131.
+The files are built by the scripts in ACTL2131. The MIT licence here doesn't cover
+the fonts or the logo: TeX Gyre Pagella is under the GUST Font License, Source Sans 3,
+which `fonts.scss` also embeds, is under the SIL Open Font License, and the logo is
+UNSW's.
 
 It is look only: course content classes (Beamer compatibility, solutions,
 theorem environments) belong to the course that uses them.
@@ -71,7 +77,7 @@ can set its own fonts or accent above this layer without editing it.
 ## Releasing
 
 ```sh
-git tag unsw-theme-v1.0.0 && git push --tags
+git tag vX.Y.Z && git push --tags
 ```
 
-Consumers refresh with `git subtree pull --prefix=unsw-theme <repo> <tag> --squash`.
+Consumers refresh with `git subtree pull --prefix=unsw-theme https://github.com/Pat-Laub/unsw-theme.git <tag> --squash`.
