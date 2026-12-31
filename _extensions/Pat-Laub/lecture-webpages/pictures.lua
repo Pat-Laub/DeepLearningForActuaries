@@ -26,8 +26,9 @@ local function natural_size(src, has_width)
   return ok and size or nil
 end
 
--- A picture loads when it is scrolled near. The page is told its size, so that its
--- space is kept and nothing moves; one whose size isn't known loads with the page.
+-- A picture far down loads after the page, or when it is scrolled near. The page is
+-- told its size, so that its space is kept and nothing moves; one whose size isn't known
+-- loads with the page.
 function Image(image)
   local attributes = image.attributes
   if not (attributes.width and attributes.height) then
